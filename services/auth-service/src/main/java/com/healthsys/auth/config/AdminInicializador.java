@@ -44,20 +44,30 @@ public class AdminInicializador implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        repository.findByEmail(email).ifPresentOrElse(this::corrigirSenhaLegada, this::criarAdmin);
+        repository.findByEmail(email).ifPresentOrElse(this::ajustarAdminExistente, this::criarAdmin);
     }
 
-    private void corrigirSenhaLegada(Usuario admin) {
+    private void ajustarAdminExistente(Usuario admin) {
+        boolean alterou = false;
         if (!pareceBcrypt(admin.getSenhaHash())) {
             admin.setSenhaHash(passwordEncoder.encode(admin.getSenhaHash()));
-            repository.save(admin);
+            alterou = true;
             log.warn("Senha do usuário {} estava em texto puro e foi convertida para hash BCrypt.", email);
+        }
+        if (!admin.isEmailVerificado()) {
+            admin.setEmailVerificado(true);
+            alterou = true;
+        }
+        if (alterou) {
+            repository.save(admin);
         }
     }
 
     private void criarAdmin() {
         try {
-            repository.saveAndFlush(new Usuario("Administrador", Perfil.ADMIN, email, passwordEncoder.encode(senha)));
+            Usuario admin = new Usuario("Administrador", Perfil.ADMIN, email, passwordEncoder.encode(senha));
+            admin.setEmailVerificado(true); // é o primeiro acesso do sistema: não depende de e-mail
+            repository.saveAndFlush(admin);
             log.info("Administrador padrão {} criado.", email);
         } catch (DataIntegrityViolationException e) {
             // Outra réplica do serviço criou o admin ao mesmo tempo: nada a fazer.

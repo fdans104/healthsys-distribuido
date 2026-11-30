@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { definirAoSessaoExpirar, sessao } from './api.js';
 import { ROTULO_PERFIL } from './formatos.js';
 import { podeGerenciarUsuarios, podeVerLeitos, podeVerTriagens, recebeNotificacoes } from './permissoes.js';
+import ContaPorLink, { ROTAS_DA_CONTA } from './components/ContaPorLink.jsx';
 import Login from './components/Login.jsx';
 import Notificacoes from './components/Notificacoes.jsx';
 import InicioPagina from './paginas/InicioPagina.jsx';
@@ -25,6 +26,8 @@ export default function App() {
   const [usuario, setUsuario] = useState(() => sessao.obter()?.usuario ?? null);
   const [aba, setAba] = useState('inicio');
   const [avisoSessao, setAvisoSessao] = useState('');
+  // Links de e-mail (confirmar conta, redefinir senha) abrem direto no caminho, ex.: /redefinir-senha?token=...
+  const [caminho, setCaminho] = useState(() => window.location.pathname);
 
   // Se o servidor recusar o token (expirado/inválido), volta para a tela de login.
   useEffect(() => {
@@ -44,6 +47,15 @@ export default function App() {
   function sair() {
     sessao.limpar();
     setUsuario(null);
+  }
+
+  if (ROTAS_DA_CONTA.includes(caminho)) {
+    return (
+      <ContaPorLink caminho={caminho} onConcluir={() => {
+        window.history.replaceState(null, '', '/'); // tira o token da barra de endereço
+        setCaminho('/');
+      }} />
+    );
   }
 
   if (!usuario) {

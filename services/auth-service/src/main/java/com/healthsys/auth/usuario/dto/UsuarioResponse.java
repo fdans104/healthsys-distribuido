@@ -11,9 +11,11 @@ public record UsuarioResponse(
         String nome,
         String email,
         Perfil perfil,
-        LocalDateTime criadoEm
+        LocalDateTime criadoEm,
+        boolean emailVerificado
 ) {
     public static UsuarioResponse de(Usuario u) {
-        return new UsuarioResponse(u.getId(), u.getNome(), u.getEmail(), u.getPerfil(), u.getCriadoEm());
+        return new UsuarioResponse(u.getId(), u.getNome(), u.getEmail(), u.getPerfil(), u.getCriadoEm(),
+                u.isEmailVerificado());
     }
 }

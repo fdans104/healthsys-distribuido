@@ -3,10 +3,11 @@
 // que encaminha para o microsserviço certo (auth, pacientes, prontuário, triagem, notificações ou monitoramento).
 
 export class ApiError extends Error {
-  constructor(mensagem, campos = {}, status = 0) {
+  constructor(mensagem, campos = {}, status = 0, codigo = null) {
     super(mensagem);
     this.campos = campos; // erros por campo, ex.: { email: "email inválido" }
     this.status = status;
+    this.codigo = codigo; // motivo do erro para a tela reagir, ex.: "EMAIL_NAO_VERIFICADO"
   }
 }
 
@@ -77,7 +78,7 @@ async function requisicao(caminho, opcoes = {}) {
   }
   if (!resposta.ok) {
     if (!corpo) throw new ApiError(`Servidor indisponível (erro ${resposta.status}).`, {}, resposta.status);
-    throw new ApiError(corpo.detail || `Erro ${resposta.status}`, corpo.erros || {}, resposta.status);
+    throw new ApiError(corpo.detail || `Erro ${resposta.status}`, corpo.erros || {}, resposta.status, corpo.codigo || null);
   }
   return corpo;
 }
@@ -88,6 +89,11 @@ const json = (metodo, dados) => ({ method: metodo, body: JSON.stringify(dados) }
 export const authApi = {
   login: (email, senha) => requisicao('/api/v1/auth/login', json('POST', { email, senha })),
   eu: () => requisicao('/api/v1/auth/me'),
+  // Rotas públicas da conta (sem token): os links chegam por e-mail (Mailpit em http://localhost:8025).
+  esqueciSenha: (email) => requisicao('/api/v1/auth/esqueci-senha', json('POST', { email })),
+  redefinirSenha: (token, novaSenha) => requisicao('/api/v1/auth/redefinir-senha', json('POST', { token, novaSenha })),
+  verificarEmail: (token) => requisicao('/api/v1/auth/verificar-email', json('POST', { token })),
+  reenviarVerificacao: (email) => requisicao('/api/v1/auth/reenviar-verificacao', json('POST', { email })),
 };
 
 const USUARIOS = '/api/v1/usuarios';

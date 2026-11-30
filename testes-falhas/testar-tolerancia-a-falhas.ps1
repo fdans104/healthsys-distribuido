@@ -134,14 +134,40 @@ function GerarCpf {
     return ($d -join '')
 }
 
+# Contas novas só entram depois de confirmar o e-mail. O link chega no Mailpit (http://localhost:8025):
+# o script lê a mensagem pela API do Mailpit e confirma a conta, como a pessoa faria clicando no link.
+function ConfirmarEmail([string]$email) {
+    $mailpit = 'http://localhost:8025'
+    $busca = Chamar -Metodo GET -Caminho "/api/v1/search?query=$([uri]::EscapeDataString("to:$email"))" -Base $mailpit
+    if ($busca.Status -ne 200 -or -not $busca.Dados.messages) { return $false }
+    # As mensagens vêm da mais nova para a mais antiga: vale o link de confirmação mais recente.
+    foreach ($m in @($busca.Dados.messages | Select-Object -First 5)) {
+        $msg = Chamar -Metodo GET -Caminho "/api/v1/message/$($m.ID)" -Base $mailpit
+        if ($msg.Status -eq 200 -and $msg.Dados.Text -match 'verificar-email\?token=([A-Za-z0-9_-]+)') {
+            $r = Chamar -Metodo POST -Caminho '/api/v1/auth/verificar-email' -Corpo @{ token = $Matches[1] }
+            return ($r.Status -eq 204)
+        }
+    }
+    return $false
+}
+
 # Logo depois de ligar, o primeiro login pode demorar (o Java ainda está "esquentando") e o gateway
 # responder 503. Por isso tenta por até 2 minutos antes de desistir.
 function Entrar([string]$email, [string]$senha) {
     $limite = (Get-Date).AddSeconds(120)
+    $tentouConfirmar = $false
     do {
         $r = Chamar -Metodo POST -Caminho '/api/v1/auth/login' -Corpo @{ email = $email; senha = $senha }
         if ($r.Status -eq 200) { return $r.Dados.token }
         if ($r.Status -eq 401) { throw "E-mail ou senha recusados para $email." }
+        if ($r.Status -eq 403 -and -not $tentouConfirmar) {
+            # Conta nova ainda sem e-mail confirmado: confirma pelo link que chegou no Mailpit e tenta de novo.
+            $tentouConfirmar = $true
+            if (-not (ConfirmarEmail $email)) {
+                throw "A conta $email ainda não confirmou o e-mail e o link não foi encontrado no Mailpit (http://localhost:8025)."
+            }
+            continue
+        }
         Start-Sleep -Seconds 5
     } while ((Get-Date) -lt $limite)
     throw "Não foi possível entrar como $email (último status $($r.Status)). Rode 'docker compose logs auth-service api-gateway --tail 80'."

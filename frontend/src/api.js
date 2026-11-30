@@ -144,6 +144,15 @@ export const usuariosApi = {
   definirAtivo: (id, ativo) => requisicao(`${USUARIOS}/${id}/ativo`, json('PUT', { ativo })),
 };
 
+// Unidades da rede (somente ADMIN).
+const UNIDADES = '/api/v1/unidades';
+export const unidadesApi = {
+  listar: () => requisicao(UNIDADES),
+  criar: (dados) => requisicao(UNIDADES, json('POST', dados)),
+  atualizar: (id, dados) => requisicao(`${UNIDADES}/${id}`, json('PUT', dados)),
+  remover: (id) => requisicao(`${UNIDADES}/${id}`, { method: 'DELETE' }),
+};
+
 // Profissionais de saúde ativos (dados enxutos, visíveis a qualquer perfil logado).
 export const profissionaisApi = {
   listar: ({ perfil, especialidade } = {}) => {
@@ -245,6 +254,31 @@ export const agendaApi = {
   checkin: (codigo) => requisicao(`${AGENDA}/consultas/checkin`, json('PUT', { codigo })),
   cancelar: (id, dados) => requisicao(`${AGENDA}/consultas/${id}/cancelar`, json('PUT', dados)),
   concluir: (id, versao) => requisicao(`${AGENDA}/consultas/${id}/concluir`, json('PUT', { versao })),
+};
+
+// Escala de plantão (triage-service).
+export const escalaApi = {
+  plantoes: ({ inicio, fim, setor, profissionalId }) => {
+    const params = new URLSearchParams({ inicio, fim });
+    if (setor) params.set('setor', setor);
+    if (profissionalId) params.set('profissionalId', profissionalId);
+    return requisicao(`${AGENDA}/plantoes?${params}`);
+  },
+  escalar: (dados) => requisicao(`${AGENDA}/plantoes`, json('POST', dados)),
+  remover: (id) => requisicao(`${AGENDA}/plantoes/${id}`, { method: 'DELETE' }),
+  entrada: (id) => requisicao(`${AGENDA}/plantoes/${id}/entrada`, { method: 'PUT' }),
+  saida: (id) => requisicao(`${AGENDA}/plantoes/${id}/saida`, { method: 'PUT' }),
+};
+
+// Relatórios: cada serviço agrega os próprios dados (só números e nomes de profissionais).
+const periodo = ({ inicio, fim }) => new URLSearchParams({ inicio, fim }).toString();
+export const relatoriosApi = {
+  triagem: (p) => requisicao(`${TRIAGENS}/relatorio?${periodo(p)}`),
+  leitos: (p) => requisicao(`/api/v1/leitos/relatorio?${periodo(p)}`),
+  comparecimento: (p) => requisicao(`${AGENDA}/relatorios/comparecimento?${periodo(p)}`),
+  plantoes: (p) => requisicao(`${AGENDA}/relatorios/plantoes?${periodo(p)}`),
+  produtividade: (p) => requisicao(`/api/v1/prontuarios/relatorio/produtividade?${periodo(p)}`),
+  pacientes: (p) => requisicao(`${PACIENTES}/relatorio?${periodo(p)}`),
 };
 
 // Notificações (notification-service): avisos de cada perfil, em tempo real.

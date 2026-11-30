@@ -36,7 +36,10 @@ public class Notificacao {
     private Integer pacienteId;
     private String pacienteNome;
 
-    /** Seção da tela para onde o aviso leva: triagem, pacientes, leitos ou agenda. */
+    /** Unidade onde o fato aconteceu: só quem é dela recebe. Nulo (avisos antigos) vale a unidade 1. */
+    private Integer unidadeId;
+
+    /** Seção da tela para onde o aviso leva: triagem, pacientes, leitos, agenda ou escala. */
     private String secao;
 
     private String origem;
@@ -69,12 +72,23 @@ public class Notificacao {
         this.criadaEm = criadaEm;
     }
 
-    /** Esta notificação é para essa pessoa? */
-    public boolean destinadaA(Integer usuarioId, String perfil) {
+    /** Chamado na criação, com o "unidadeId" do evento. */
+    public Notificacao daUnidade(Integer unidadeId) {
+        this.unidadeId = unidadeId == null ? Profissional.UNIDADE_PADRAO : unidadeId;
+        return this;
+    }
+
+    /**
+     * Esta notificação é para essa pessoa? Aviso para uma pessoa específica chega a ela onde estiver;
+     * aviso para um perfil só chega a quem é daquele perfil NA unidade do fato.
+     */
+    public boolean destinadaA(Integer usuarioId, String perfil, int unidadeDaPessoa) {
         if (usuarioDestinoId != null) {
             return usuarioDestinoId.equals(usuarioId);
         }
-        return perfil != null && perfisDestino != null && perfisDestino.contains(perfil);
+        int unidadeDoAviso = unidadeId == null ? Profissional.UNIDADE_PADRAO : unidadeId;
+        return unidadeDoAviso == unidadeDaPessoa
+                && perfil != null && perfisDestino != null && perfisDestino.contains(perfil);
     }
 
     public boolean lidaPor(Integer usuarioId) {
@@ -82,6 +96,7 @@ public class Notificacao {
     }
 
     public String getId() { return id; }
+    public Integer getUnidadeId() { return unidadeId; }
     public String getTipo() { return tipo; }
     public String getTitulo() { return titulo; }
     public String getMensagem() { return mensagem; }

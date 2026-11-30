@@ -73,6 +73,9 @@ public class AuthService {
                 .claim("email", usuario.getEmail())
                 .claim("nome", usuario.getNome())
                 .claim("perfil", usuario.getPerfil().name())
+                // Multiunidade: cada serviço filtra triagem, leitos, agenda e avisos pela unidade do token.
+                .claim("unidadeId", usuario.getUnidadeId())
+                .claim("unidadeNome", usuario.getUnidadeNome() == null ? "" : usuario.getUnidadeNome())
                 .build();
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

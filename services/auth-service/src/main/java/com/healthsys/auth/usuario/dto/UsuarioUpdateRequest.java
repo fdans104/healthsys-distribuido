@@ -38,6 +38,9 @@ public record UsuarioUpdateRequest(
 
         @Size(max = 20, message = "telefone deve ter no máximo 20 caracteres")
         @Pattern(regexp = "^[0-9()+ \\-]*$", message = "telefone inválido")
-        String telefone
+        String telefone,
+
+        // Unidade onde a pessoa trabalha. Sem valor: no cadastro vale a padrão; na edição, mantém a atual.
+        Integer unidadeId
 ) {
 }

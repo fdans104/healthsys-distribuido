@@ -94,7 +94,7 @@ public class AgendaService {
         if (!"MEDICO".equals(medico.perfil())) {
             throw new DadosInvalidosException("medicoId", "A consulta precisa ser marcada com um médico.");
         }
-        recusarConflito(medico, sala, paciente, inicio, fim);
+        recusarConflito(quem.unidadeId(), medico, sala, paciente, inicio, fim);
 
         // saveAndFlush: se outra marcação passou na frente, a constraint do banco recusa já aqui.
         Agendamento consulta = repository.saveAndFlush(new Agendamento(paciente.id(), paciente.nome(), medico.id(),
@@ -118,8 +118,10 @@ public class AgendaService {
         }
         Integer filtro = medico ? quem.id() : medicoId;
         List<Agendamento> consultas = filtro == null
-                ? repository.findByInicioLessThanAndFimGreaterThanOrderByInicioAsc(ate, de)
-                : repository.findByMedicoIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(filtro, ate, de);
+                ? repository.findByUnidadeIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(
+                        quem.unidadeId(), ate, de)
+                : repository.findByUnidadeIdAndMedicoIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(
+                        quem.unidadeId(), filtro, ate, de);
         return consultas.stream()
                 .map(AgendamentoResponse::de)
                 .map(c -> medico ? c.semCodigo() : c)
@@ -131,7 +133,8 @@ public class AgendaService {
     public AgendamentoResponse fazerCheckin(String codigo, Profissional quem) {
         String limpo = codigo.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
         Agendamento consulta = repository.findByCodigoCheckin(limpo)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Nenhuma consulta com este código."));
+                .filter(c -> c.getUnidadeId() == quem.unidadeId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Nenhuma consulta com este código nesta unidade."));
         String paciente = consulta.getPacienteNome();
         String horario = consulta.getInicio().format(DIA_E_HORA);
         switch (consulta.getStatus()) {
@@ -162,7 +165,7 @@ public class AgendaService {
 
     @Transactional
     public AgendamentoResponse cancelar(Integer id, CancelamentoRequest req, Profissional quem) {
-        Agendamento consulta = buscar(id);
+        Agendamento consulta = buscar(id, quem.unidadeId());
         exigirVersaoAtual(consulta, req.versao());
         if (consulta.getStatus() != StatusAgendamento.AGENDADO && consulta.getStatus() != StatusAgendamento.PRESENTE) {
             throw new RegraNegocioException("Só é possível cancelar uma consulta agendada ou com o paciente presente.");
@@ -174,7 +177,7 @@ public class AgendaService {
     /** O médico encerra a própria consulta depois de atender quem fez check-in. */
     @Transactional
     public AgendamentoResponse concluir(Integer id, Long versao, Profissional quem) {
-        Agendamento consulta = buscar(id);
+        Agendamento consulta = buscar(id, quem.unidadeId());
         if (quem.id() == null || !quem.id().equals(consulta.getMedicoId())) {
             throw new AcaoNaoPermitidaException("Só o médico da consulta pode concluí-la.");
         }
@@ -207,9 +210,9 @@ public class AgendaService {
         return true;
     }
 
-    /** Comparecimento por médico, com as datas inicial e final incluídas. */
+    /** Comparecimento por médico na unidade, com as datas inicial e final incluídas. */
     @Transactional(readOnly = true)
-    public List<ComparecimentoResponse> comparecimento(LocalDate de, LocalDate ate) {
+    public List<ComparecimentoResponse> comparecimento(LocalDate de, LocalDate ate, int unidadeId) {
         if (ate.isBefore(de)) {
             throw new DadosInvalidosException("fim", "A data final precisa ser igual ou posterior à inicial.");
         }
@@ -217,7 +220,8 @@ public class AgendaService {
             throw new DadosInvalidosException("fim", "Consulte no máximo um ano por vez.");
         }
         return repository
-                .findByInicioGreaterThanEqualAndInicioLessThan(de.atStartOfDay(), ate.plusDays(1).atStartOfDay())
+                .findByUnidadeIdAndInicioGreaterThanEqualAndInicioLessThan(unidadeId, de.atStartOfDay(),
+                        ate.plusDays(1).atStartOfDay())
                 .stream()
                 .collect(Collectors.groupingBy(Agendamento::getMedicoId))
                 .values().stream()
@@ -242,9 +246,9 @@ public class AgendaService {
         return (int) consultas.stream().filter(c -> c.getStatus() == status).count();
     }
 
-    private void recusarConflito(ProfissionalResumo medico, String sala, PacienteResumo paciente,
+    private void recusarConflito(int unidadeId, ProfissionalResumo medico, String sala, PacienteResumo paciente,
                                  LocalDateTime inicio, LocalDateTime fim) {
-        List<Agendamento> conflitos = repository.conflitos(medico.id(), sala, paciente.id(), inicio, fim,
+        List<Agendamento> conflitos = repository.conflitos(unidadeId, medico.id(), sala, paciente.id(), inicio, fim,
                 StatusAgendamento.OCUPAM_HORARIO);
         if (conflitos.isEmpty()) {
             return;
@@ -256,7 +260,7 @@ public class AgendaService {
             }
         }
         for (Agendamento c : conflitos) {
-            if (c.getSala().equals(sala)) {
+            if (c.getSala().equals(sala) && c.getUnidadeId() == unidadeId) {
                 throw new RegraNegocioException("A sala " + sala + " está ocupada " + intervalo(c) + ".");
             }
         }
@@ -291,6 +295,7 @@ public class AgendaService {
     /** O código de check-in não vai no evento: só quem tem o comprovante deve conhecê-lo. */
     private void registrarEvento(String tipo, Agendamento c, Profissional quem) {
         Map<String, Object> dados = new LinkedHashMap<>();
+        dados.put("unidadeId", c.getUnidadeId());
         dados.put("consultaId", c.getId());
         dados.put("status", c.getStatus().name());
         dados.put("medicoId", c.getMedicoId());
@@ -298,6 +303,15 @@ public class AgendaService {
         dados.put("inicio", c.getInicio().toString());
         dados.put("sala", c.getSala());
         eventos.registrar(tipo, c.getPacienteId(), c.getPacienteNome(), quem, dados);
+    }
+
+    /** Consulta de outra unidade responde como se não existisse. */
+    private Agendamento buscar(Integer id, int unidadeId) {
+        Agendamento consulta = buscar(id);
+        if (consulta.getUnidadeId() != unidadeId) {
+            throw new RecursoNaoEncontradoException("Consulta " + id + " não encontrada");
+        }
+        return consulta;
     }
 
     private Agendamento buscar(Integer id) {

@@ -16,6 +16,9 @@ public class Consulta {
     @Indexed
     private Integer pacienteId;
 
+    /** Unidade onde o registro foi feito; nulo nos anteriores à multiunidade (valem a unidade 1). */
+    private Integer unidadeId;
+
     private LocalDateTime data;
     private String motivo;
     private String avaliacao;
@@ -42,11 +45,13 @@ public class Consulta {
         this.registradoEm = agora;
         this.registradoPorId = medico.id();
         this.registradoPorNome = medico.nome();
+        this.unidadeId = medico.unidadeId();
         this.registradoPorPerfil = medico.perfil();
     }
 
     public String getId() { return id; }
     public Integer getPacienteId() { return pacienteId; }
+    public Integer getUnidadeId() { return unidadeId; }
     public LocalDateTime getData() { return data; }
     public String getMotivo() { return motivo; }
     public String getAvaliacao() { return avaliacao; }

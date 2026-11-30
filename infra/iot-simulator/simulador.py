@@ -11,6 +11,7 @@ O monitoring-service recebe essas leituras, mostra os sinais ao vivo e gera aler
 Para provocar uma piora de propósito (útil na apresentação e nos testes de falha):
     docker exec healthsys-mosquitto mosquitto_pub -t healthsys/simulador/comando -m "piorar UTI-01"
     docker exec healthsys-mosquitto mosquitto_pub -t healthsys/simulador/comando -m "normalizar UTI-01"
+Para um leito de outra unidade: -m "piorar 2:EMG-01"
 """
 
 import json
@@ -34,10 +35,13 @@ CHANCE_DE_PIORA = float(os.getenv("CHANCE_DE_PIORA", "0.002"))
 DURACAO_DA_PIORA = int(os.getenv("DURACAO_DA_PIORA", "20"))
 LEITOS = [c.strip().upper() for c in os.getenv(
     "LEITOS",
-    "UTI-01,UTI-02,UTI-03,UTI-04,ENF-01,ENF-02,ENF-03,ENF-04,ENF-05,ENF-06,EMG-01,EMG-02",
+    "UTI-01,UTI-02,UTI-03,UTI-04,ENF-01,ENF-02,ENF-03,ENF-04,ENF-05,ENF-06,EMG-01,EMG-02,"
+    # Unidade 2 (UPA Norte): o número da unidade vem antes dos dois-pontos.
+    "2:EMG-01,2:EMG-02,2:ENF-01",
 ).split(",") if c.strip()]
 
 TOPICO_SINAIS = "healthsys/leitos/{}/sinais"
+TOPICO_SINAIS_UNIDADE = "healthsys/unidades/{}/leitos/{}/sinais"
 TOPICO_COMANDO = "healthsys/simulador/comando"
 
 # Valores para onde os sinais vão quando o paciente piora.
@@ -131,6 +135,14 @@ def ao_receber_comando(cliente, dados, mensagem):
         print(f"Comando ignorado: {erro}", flush=True)
 
 
+def topico_do_leito(chave):
+    """ "UTI-01" é da unidade 1; "2:EMG-01" é o EMG-01 da unidade 2."""
+    if ":" in chave:
+        unidade, codigo = chave.split(":", 1)
+        return TOPICO_SINAIS_UNIDADE.format(unidade, codigo)
+    return TOPICO_SINAIS.format(chave)
+
+
 def encerrar(*_):
     parar.set()
 
@@ -157,7 +169,7 @@ def main():
                     print(f"Piora automática simulada no leito {codigo}", flush=True)
                 leitura = monitor.proxima_leitura()
                 if cliente.is_connected():
-                    cliente.publish(TOPICO_SINAIS.format(codigo), json.dumps(leitura), qos=0)
+                    cliente.publish(topico_do_leito(codigo), json.dumps(leitura), qos=0)
         parar.wait(INTERVALO)
 
     cliente.loop_stop()

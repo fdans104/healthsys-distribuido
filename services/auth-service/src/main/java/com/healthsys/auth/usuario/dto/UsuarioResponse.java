@@ -17,11 +17,13 @@ public record UsuarioResponse(
         String ufRegistro,
         String especialidade,
         String telefone,
-        boolean ativo
+        boolean ativo,
+        Integer unidadeId,
+        String unidadeNome
 ) {
     public static UsuarioResponse de(Usuario u) {
         return new UsuarioResponse(u.getId(), u.getNome(), u.getEmail(), u.getPerfil(), u.getCriadoEm(),
                 u.isEmailVerificado(), u.getRegistroProfissional(), u.getUfRegistro(), u.getEspecialidade(),
-                u.getTelefone(), u.isAtivo());
+                u.getTelefone(), u.isAtivo(), u.getUnidadeId(), u.getUnidadeNome());
     }
 }

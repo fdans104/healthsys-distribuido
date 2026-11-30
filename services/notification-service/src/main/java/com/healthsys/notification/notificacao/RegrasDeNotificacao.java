@@ -18,6 +18,8 @@ import java.util.Optional;
  * - Exame pedido ou remédio prescrito: avisa a ENFERMAGEM. Resultado do exame: avisa o MÉDICO QUE PEDIU.
  * - Monitor do leito detectou sinal vital fora do normal: avisa MÉDICO e ENFERMAGEM.
  * - Consulta agendada e paciente que chegou: avisa o MÉDICO DA CONSULTA. Paciente que faltou: avisa a RECEPÇÃO.
+ * - Plantão atribuído: avisa O PROFISSIONAL escalado. Plantão sem entrada: avisa MÉDICOS e ENFERMAGEM.
+ * Avisos para um perfil ficam na unidade do evento (multiunidade).
  * Eventos que não precisam de aviso (ex.: consulta registrada) são ignorados.
  */
 public final class RegrasDeNotificacao {
@@ -93,6 +95,16 @@ public final class RegrasDeNotificacao {
                     paciente + " não compareceu à consulta de " + horario(dados, DIA_E_HORA)
                             + juntar(" com ", texto(dados, "medicoNome")) + ".",
                     Gravidade.INFO, List.of(RECEPCIONISTA), null, "agenda");
+            case "PLANTAO_ATRIBUIDO" -> {
+                Integer escalado = inteiro(dados, "profissionalId");
+                yield escalado == null ? null : new Aviso("Novo plantão na sua escala",
+                        "Você foi escalado(a) para " + setor(dados) + " em " + horario(dados, DIA_E_HORA) + ".",
+                        Gravidade.INFO, List.of(), escalado, "escala");
+            }
+            case "PROFISSIONAL_AUSENTE" -> new Aviso("Plantão sem entrada registrada",
+                    "Plantão de " + setor(dados) + " sem entrada: " + valorOu(texto(dados, "profissionalNome"), "um profissional")
+                            + " deveria ter começado " + horario(dados, DIA_E_HORA) + ".",
+                    Gravidade.ATENCAO, List.of(ENFERMEIRO, MEDICO), null, "escala");
             default -> null;
         };
         if (aviso == null) {
@@ -100,7 +112,8 @@ public final class RegrasDeNotificacao {
         }
         return Optional.of(new Notificacao(eventoId, tipo, aviso.titulo(), aviso.mensagem(), aviso.gravidade(),
                 aviso.perfis(), aviso.usuarioId(), inteiro(evento, "pacienteId"), texto(evento, "pacienteNome"),
-                aviso.secao(), texto(evento, "origem"), instante(texto(evento, "ocorridoEm")), agora));
+                aviso.secao(), texto(evento, "origem"), instante(texto(evento, "ocorridoEm")), agora)
+                .daUnidade(inteiro(evento, "unidadeId")));
     }
 
     private static Aviso triagemAvaliada(String paciente, String autor, String risco) {
@@ -146,6 +159,20 @@ public final class RegrasDeNotificacao {
         return new Aviso(critico ? "ALERTA CRÍTICO no leito " + leito : "Alerta no leito " + leito,
                 paciente + ": " + valorOu(texto(dados, "mensagem"), "sinal vital fora do normal") + ".",
                 critico ? Gravidade.CRITICO : Gravidade.ATENCAO, List.of(MEDICO, ENFERMEIRO), null, "leitos");
+    }
+
+    private static String setor(JsonNode dados) {
+        String setor = texto(dados, "setor");
+        if (setor == null) {
+            return "setor não informado";
+        }
+        return switch (setor) {
+            case "UTI" -> "UTI";
+            case "ENFERMARIA" -> "Enfermaria";
+            case "EMERGENCIA" -> "Emergência";
+            case "AMBULATORIO" -> "Ambulatório";
+            default -> setor;
+        };
     }
 
     /** Vai só para o médico da consulta. Sem o id dele não há a quem avisar (e não se avisa todos os médicos). */

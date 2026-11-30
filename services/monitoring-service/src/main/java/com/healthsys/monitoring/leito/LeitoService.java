@@ -39,16 +39,18 @@ public class LeitoService {
     private final PainelDeLeituras painel;
     private final PacienteClient pacientes;
     private final RegistroDeEventos eventos;
+    private final InternacaoRepository internacoes;
     private final Clock relogio;
 
     @Autowired
     public LeitoService(LeitoRepository leitos, AlertaRepository alertas, PainelDeLeituras painel,
-                        PacienteClient pacientes, RegistroDeEventos eventos) {
-        this(leitos, alertas, painel, pacientes, eventos, Clock.systemDefaultZone());
+                        PacienteClient pacientes, RegistroDeEventos eventos, InternacaoRepository internacoes) {
+        this(leitos, alertas, painel, pacientes, eventos, internacoes, Clock.systemDefaultZone());
     }
 
     LeitoService(LeitoRepository leitos, AlertaRepository alertas, PainelDeLeituras painel, PacienteClient pacientes,
-                 RegistroDeEventos eventos, Clock relogio) {
+                 RegistroDeEventos eventos, InternacaoRepository internacoes, Clock relogio) {
+        this.internacoes = internacoes;
         this.leitos = leitos;
         this.alertas = alertas;
         this.painel = painel;
@@ -58,44 +60,44 @@ public class LeitoService {
     }
 
     @Transactional(readOnly = true)
-    public List<LeitoResponse> listar() {
-        return leitos.findAllByOrderBySetorAscCodigoAsc().stream().map(LeitoResponse::de).toList();
+    public List<LeitoResponse> listar(int unidadeId) {
+        return leitos.findByUnidadeIdOrderBySetorAscCodigoAsc(unidadeId).stream().map(LeitoResponse::de).toList();
     }
 
     /** Painel de ocupação por setor. */
     @Transactional(readOnly = true)
-    public List<OcupacaoSetorResponse> ocupacao() {
+    public List<OcupacaoSetorResponse> ocupacao(int unidadeId) {
         return Arrays.stream(Setor.values())
                 .map(setor -> OcupacaoSetorResponse.de(setor,
-                        leitos.countBySetorAndStatus(setor, StatusLeito.LIVRE),
-                        leitos.countBySetorAndStatus(setor, StatusLeito.OCUPADO),
-                        leitos.countBySetorAndStatus(setor, StatusLeito.HIGIENIZACAO)))
+                        leitos.countByUnidadeIdAndSetorAndStatus(unidadeId, setor, StatusLeito.LIVRE),
+                        leitos.countByUnidadeIdAndSetorAndStatus(unidadeId, setor, StatusLeito.OCUPADO),
+                        leitos.countByUnidadeIdAndSetorAndStatus(unidadeId, setor, StatusLeito.HIGIENIZACAO)))
                 .toList();
     }
 
     @Transactional
     public LeitoResponse criar(LeitoRequest req, Profissional admin) {
         String codigo = req.codigo().trim().toUpperCase(Locale.ROOT);
-        if (leitos.existsByCodigo(codigo)) {
+        if (leitos.existsByUnidadeIdAndCodigo(admin.unidadeId(), codigo)) {
             throw new RegraNegocioException("Já existe um leito com o código " + codigo + ".");
         }
         return LeitoResponse.de(leitos.save(new Leito(codigo, req.setor(), admin, agora())));
     }
 
     @Transactional
-    public void remover(Integer id) {
-        Leito leito = buscar(id);
+    public void remover(Integer id, int unidadeId) {
+        Leito leito = buscar(id, unidadeId);
         if (leito.getStatus() != StatusLeito.LIVRE) {
             throw new RegraNegocioException("Só é possível remover um leito livre.");
         }
-        painel.descartar(leito.getCodigo());
+        painel.descartar(leito.getUnidadeId(), leito.getCodigo());
         leitos.delete(leito);
     }
 
     /** Internação: o paciente (confirmado no patient-service) passa a ocupar o leito. */
     @Transactional
     public LeitoResponse ocupar(Integer id, OcupacaoRequest req, Profissional quem, String authorization) {
-        Leito leito = buscar(id);
+        Leito leito = buscar(id, quem.unidadeId());
         exigirVersaoAtual(leito, req.versao());
         if (leito.getStatus() == StatusLeito.OCUPADO) {
             throw new RegraNegocioException("O leito " + leito.getCodigo() + " já está ocupado.");
@@ -104,14 +106,17 @@ public class LeitoService {
             throw new RegraNegocioException("O leito " + leito.getCodigo() + " ainda está em higienização.");
         }
         leitos.findByPacienteId(req.pacienteId()).ifPresent(outro -> {
-            throw new RegraNegocioException("Este paciente já está internado no leito " + outro.getCodigo() + ".");
+            String onde = outro.getUnidadeId() == quem.unidadeId() ? "" : " de outra unidade";
+            throw new RegraNegocioException(
+                    "Este paciente já está internado no leito " + outro.getCodigo() + onde + ".");
         });
         PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
 
         leito.ocupar(paciente.id(), paciente.nome(), quem, agora());
         Leito salvo = leitos.saveAndFlush(leito);
         // Leituras antigas (de antes da internação) não valem para este paciente.
-        painel.descartar(salvo.getCodigo());
+        painel.descartar(salvo.getUnidadeId(), salvo.getCodigo());
+        internacoes.save(new Internacao(salvo, salvo.getPacienteId(), salvo.getOcupadoEm()));
         eventos.registrar("LEITO_OCUPADO", salvo.getPacienteId(), salvo.getPacienteNome(), quem, dados(salvo));
         return LeitoResponse.de(salvo);
     }
@@ -119,7 +124,7 @@ public class LeitoService {
     /** Alta do leito: o paciente sai, os alertas abertos são encerrados e o leito vai para a higienização. */
     @Transactional
     public LeitoResponse liberar(Integer id, Long versao, Profissional quem) {
-        Leito leito = buscar(id);
+        Leito leito = buscar(id, quem.unidadeId());
         exigirVersaoAtual(leito, versao);
         if (leito.getStatus() != StatusLeito.OCUPADO) {
             throw new RegraNegocioException("O leito " + leito.getCodigo() + " não está ocupado.");
@@ -128,17 +133,18 @@ public class LeitoService {
         String pacienteNome = leito.getPacienteNome();
 
         LocalDateTime agora = agora();
-        alertas.encerrarAtivosDoLeito(leito.getCodigo(), agora, "Encerrado na alta do leito");
+        alertas.encerrarAtivosDoLeito(leito.getUnidadeId(), leito.getCodigo(), agora, "Encerrado na alta do leito");
+        internacoes.findFirstByLeitoIdAndFimIsNull(leito.getId()).ifPresent(i -> i.encerrar(agora));
         leito.liberar(quem, agora);
         Leito salvo = leitos.saveAndFlush(leito);
-        painel.descartar(salvo.getCodigo());
+        painel.descartar(salvo.getUnidadeId(), salvo.getCodigo());
         eventos.registrar("LEITO_LIBERADO", pacienteId, pacienteNome, quem, dados(salvo));
         return LeitoResponse.de(salvo);
     }
 
     @Transactional
     public LeitoResponse marcarHigienizado(Integer id, Long versao, Profissional quem) {
-        Leito leito = buscar(id);
+        Leito leito = buscar(id, quem.unidadeId());
         exigirVersaoAtual(leito, versao);
         if (leito.getStatus() != StatusLeito.HIGIENIZACAO) {
             throw new RegraNegocioException("O leito " + leito.getCodigo() + " não está em higienização.");
@@ -149,8 +155,11 @@ public class LeitoService {
         return LeitoResponse.de(salvo);
     }
 
-    private Leito buscar(Integer id) {
-        return leitos.findById(id).orElseThrow(() -> new RecursoNaoEncontradoException("Leito " + id + " não encontrado"));
+    /** Leito de outra unidade responde como se não existisse. */
+    private Leito buscar(Integer id, int unidadeId) {
+        return leitos.findById(id)
+                .filter(l -> l.getUnidadeId() == unidadeId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Leito " + id + " não encontrado"));
     }
 
     private static void exigirVersaoAtual(Leito leito, Long versaoEnviada) {

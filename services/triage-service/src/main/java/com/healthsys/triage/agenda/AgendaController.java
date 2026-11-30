@@ -78,14 +78,17 @@ public class AgendaController {
 
     @GetMapping("/relatorios/comparecimento")
     public List<ComparecimentoResponse> comparecimento(@RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate inicio,
-                                                       @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate fim) {
-        return service.comparecimento(inicio, fim);
+                                                       @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate fim,
+                                                       @AuthenticationPrincipal Jwt jwt) {
+        return service.comparecimento(inicio, fim, Profissional.doToken(jwt).unidadeId());
     }
 
     @GetMapping("/relatorios/comparecimento.csv")
     public ResponseEntity<byte[]> comparecimentoCsv(@RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate inicio,
-                                                    @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate fim) {
-        String csv = ComparecimentoCsv.gerar(service.comparecimento(inicio, fim));
+                                                    @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate fim,
+                                                    @AuthenticationPrincipal Jwt jwt) {
+        String csv = ComparecimentoCsv.gerar(
+                service.comparecimento(inicio, fim, Profissional.doToken(jwt).unidadeId()));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
                 .header(HttpHeaders.CONTENT_DISPOSITION,

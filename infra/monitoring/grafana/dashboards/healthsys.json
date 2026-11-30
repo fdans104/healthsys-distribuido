@@ -362,7 +362,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (risco) (healthsys_triagens_fila)",
+          "expr": "max by (risco) (healthsys_triagens_fila)",
           "legendFormat": "{{risco}}",
           "refId": "A"
         }
@@ -631,7 +631,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "healthsys_eventos_pendentes",
+          "expr": "max by (job) (healthsys_eventos_pendentes)",
           "legendFormat": "{{job}}",
           "refId": "A"
         }

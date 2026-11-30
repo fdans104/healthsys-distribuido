@@ -12,7 +12,7 @@ Com o sistema ligado (`docker compose up -d --build`), no PowerShell, na pasta d
 powershell -ExecutionPolicy Bypass -File .\testes-falhas\testar-tolerancia-a-falhas.ps1
 ```
 
-O script cria usuários e um paciente de teste, desliga uma peça de cada vez com `docker stop`, faz as conferências, liga a peça de novo e no fim mostra um resumo com `[OK]` ou `[FALHOU]`. Leva de 5 a 10 minutos.
+O script cria usuários e um paciente de teste, desliga uma peça de cada vez com `docker compose stop`, faz as conferências, liga a peça de novo e no fim mostra um resumo com `[OK]` ou `[FALHOU]`. Leva de 5 a 10 minutos.
 
 Para rodar só alguns cenários: `... -Cenarios A,D`
 
@@ -38,7 +38,7 @@ Além do script, cada serviço tem **testes automáticos** (JUnit) que rodam dur
 Abra o site em http://localhost:3000, o painel do Grafana em http://localhost:3001 e o Kafka UI em http://localhost:8090. Depois, num terminal:
 
 1. **Kafka fora:** `docker stop healthsys-kafka`. Abra uma triagem pela recepção: funciona. No Grafana, o gráfico "Eventos esperando o Kafka" sobe. `docker start healthsys-kafka`: o gráfico volta a zero e o aviso aparece no sino da enfermagem.
-2. **Serviço de pacientes fora:** `docker stop healthsys-patient-service`. A tela de Pacientes mostra "serviço indisponível" na hora, e a Triagem continua abrindo. No Grafana, o painel "Circuit breakers" mostra ABERTO. `docker start healthsys-patient-service`: em até 1 minuto, volta ao normal.
+2. **Serviço de pacientes fora:** `docker compose stop patient-service`. A tela de Pacientes mostra "serviço indisponível" na hora, e a Triagem continua abrindo. No Grafana, o painel "Circuit breakers" mostra ABERTO. `docker compose start patient-service`: em até 1 minuto, volta ao normal.
 3. **Paciente piorando (IoT):** interne um paciente no leito UTI-01 pela tela de Leitos e rode
    `docker exec healthsys-mosquitto mosquitto_pub -t healthsys/simulador/comando -m "piorar UTI-01"`.
    Em poucos segundos os sinais ficam vermelhos e chega um alerta crítico para o médico e a enfermagem.

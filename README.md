@@ -18,7 +18,7 @@ Plataforma de Gestão Hospitalar baseada em Arquitetura Distribuída, desenvolvi
   - `auth-service` (8081): usuários, perfis, profissionais de saúde (CRM/COREN) e login com JWT (PostgreSQL). ✅
   - `patient-service` (8082): cadastro de pacientes e ficha clínica (PostgreSQL + cache Redis). ✅
   - `record-service` (8083): prontuário eletrônico: consultas, exames e medicamentos (MongoDB). ✅
-  - `triage-service` (8084): serviço de atendimento: fila de triagem, classificação de risco e agenda de consultas (PostgreSQL). ✅
+  - `triage-service` (8084): serviço de atendimento: fila de triagem, classificação de risco, agenda de consultas e escala de plantão (PostgreSQL). ✅
   - `notification-service` (8085): notificações assíncronas: consome o Kafka e avisa em tempo real (MongoDB). ✅
   - `monitoring-service` (8086): leitos, ocupação, sinais vitais via MQTT (IoT) e alertas (PostgreSQL). ✅
 - **`frontend/`**: aplicação web (React + Vite, servida por nginx). ✅
@@ -27,6 +27,7 @@ Plataforma de Gestão Hospitalar baseada em Arquitetura Distribuída, desenvolvi
   - `mqtt/`: configuração do broker MQTT (Mosquitto).
   - `iot-simulator/`: simulador dos monitores dos leitos (Python), que publica sinais vitais via MQTT.
   - `monitoring/`: Prometheus (coleta de métricas e alertas) e Grafana (painel "HealthSys" já pronto).
+  - `seed/`: gerador de 10.000 pacientes fictícios (Python), para testar desempenho.
   - `k8s/`: reservado para o deploy em Kubernetes (semanas 7–8).
 - **`testes-falhas/`**: script que derruba cada peça do sistema e confere que o resto continua funcionando.
 - **`docs/`**: diagramas e documentação de arquitetura.
@@ -115,6 +116,65 @@ Pensadas como num hospital: a recepção abre a ficha e coloca o paciente na fil
 As regras ficam no servidor (`SecurityConfig` de cada serviço); a tela só esconde o que o perfil não pode usar (`frontend/src/permissoes.js`).
 
 ---
+
+## 🏢 Multiunidade
+
+A rede tem várias unidades (o Flyway cria **Hospital Central** e **UPA Norte**; o ADMIN cadastra outras na tela Usuários).
+
+- **Único na rede:** o paciente, o cadastro e o prontuário (como o Cartão SUS).
+- **Por unidade:** triagem, leitos, monitores e alertas, agenda, escala, notificações e relatórios.
+- Cada usuário pertence a uma unidade. O login coloca `unidadeId` e `unidadeNome` no token, e cada serviço filtra por ele: registro de outra unidade responde **404**.
+- Os eventos do Kafka levam `unidadeId`; o aviso por perfil só chega a quem é daquela unidade.
+- O mesmo código de leito ou de sala pode existir em unidades diferentes. Monitores de outras unidades publicam em `healthsys/unidades/<id>/leitos/<código>/sinais`.
+
+Para demonstrar: cadastre um usuário da UPA Norte, entre com ele numa janela anônima e compare a fila, os leitos e a agenda.
+
+## ⚖️ Escala horizontal (réplicas)
+
+```powershell
+docker compose up -d --scale patient-service=3 --scale triage-service=2 --scale record-service=2
+```
+
+- O DNS do Docker distribui as chamadas entre as réplicas; o Prometheus coleta cada uma separadamente.
+- **Caixa de saída sem envio duplicado:** no PostgreSQL, `FOR UPDATE SKIP LOCKED`; no MongoDB, reserva atômica com `findAndModify`.
+- Os 3 consumidores por grupo aproveitam as 3 partições de cada tópico do Kafka.
+- **Não escalar** o `notification-service`: a conexão SSE fica presa a uma réplica e outra poderia consumir o aviso (a solução seria Redis Pub/Sub entre réplicas). O `monitoring-service` também fica com uma réplica, porque assina o MQTT.
+
+### 10.000 pacientes de carga
+
+```powershell
+docker compose run --rm --build seed-pacientes
+```
+
+Gera CPFs válidos e insere com `COPY`. Rodar de novo não duplica. Para apagar: `DELETE FROM pacientes WHERE email LIKE '%@carga.exemplo';`.
+
+## 📈 Relatórios
+
+Aba **Relatórios** (ADMIN e MEDICO), com período de hoje, 7 ou 30 dias, gráficos, tabela, **Baixar CSV** e **Imprimir / PDF**. Só números agregados e nomes de profissionais, nunca de pacientes (LGPD).
+
+| Rota (`GET`, com `?inicio=AAAA-MM-DD&fim=AAAA-MM-DD`) | Conteúdo |
+| :--- | :--- |
+| `/api/v1/triagens/relatorio` | Volume por risco e por dia, tempo médio de espera, avaliações por profissional |
+| `/api/v1/leitos/relatorio` | Ocupação média e por dia, permanência média, alertas por gravidade |
+| `/api/v1/agenda/relatorios/comparecimento` (e `.csv`) | Presentes, faltas e absenteísmo por médico |
+| `/api/v1/agenda/relatorios/plantoes` (só ADMIN) | Horas escaladas e cumpridas, atrasos e ausências |
+| `/api/v1/prontuarios/relatorio/produtividade` | Consultas, exames e prescrições por profissional |
+| `/api/v1/pacientes/relatorio` | Cadastros por mês e por faixa etária (rede inteira) |
+
+> A espera da triagem e o histórico de internações começam a ser medidos a partir desta versão.
+
+## 🗓️ Escala de plantão
+
+Aba **Escala**: o ADMIN arrasta no calendário para escalar médicos e enfermeiros; o próprio profissional registra entrada (de 60 minutos antes até o fim) e saída, também pelo cartão "Meu plantão de hoje".
+
+| Método | Rota | Acesso |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/agenda/plantoes?inicio=&fim=&setor=&profissionalId=` | Todos |
+| `POST` | `/api/v1/agenda/plantoes` | ADMIN. Corpo: `{ "profissionalId": 3, "setor": "UTI", "inicio": "2026-12-01T07:00", "fim": "2026-12-01T13:00" }` |
+| `DELETE` | `/api/v1/agenda/plantoes/{id}` | ADMIN (só plantão que não começou) |
+| `PUT` | `/api/v1/agenda/plantoes/{id}/entrada` e `/saida` | O próprio profissional |
+
+Ninguém fica em dois plantões ao mesmo tempo (constraint de exclusão no PostgreSQL). Sem entrada 15 minutos depois do início, o plantão vira `AUSENTE` e médicos e enfermagem são avisados. Unidades: `GET/POST/PUT/DELETE /api/v1/unidades` (ADMIN).
 
 ## 📨 Mensageria (Kafka)
 
@@ -207,6 +267,8 @@ docker compose up -d --build
 
 > **Bancos separados:** cada serviço tem o seu banco. Se você já subiu uma versão anterior do projeto, rode `docker compose down -v --remove-orphans` antes de subir de novo (isso apaga os dados de teste).
 
+> **Atualizando de uma versão anterior (sem apagar dados):** as migrações do Flyway rodam sozinhas. O que existia passa a pertencer à unidade 1 (Hospital Central). Quem estava logado precisa **sair e entrar de novo** para o token levar a unidade.
+
 > **Memória:** são 20 containers (7 serviços Java, 4 PostgreSQL, MongoDB, Redis, Kafka, Kafka UI, Mosquitto, simulador, Prometheus, Grafana e o site). Reserve pelo menos 8 GB de memória para o Docker Desktop (Settings → Resources).
 
 ### 2. Verificar o Status
@@ -224,9 +286,9 @@ docker compose ps
 | **Frontend (Web)** | `http://localhost:3000` | `admin@healthsys.com` | `admin123` | - |
 | **API Gateway** | `http://localhost:8080` | - | - | - |
 | **Auth Service (API)** | `http://localhost:8081` · Swagger: `/swagger-ui.html` | - | - | `healthsys_auth` |
-| **Patient Service (API)** | `http://localhost:8082` · Swagger: `/swagger-ui.html` | - | - | `healthsys_patients` |
-| **Record Service (API)** | `http://localhost:8083` · Swagger: `/swagger-ui.html` | - | - | `healthsys_records` |
-| **Triage Service (API)** | `http://localhost:8084` · Swagger: `/swagger-ui.html` | - | - | `healthsys_triage` |
+| **Patient Service (API)** | só pelo gateway (pode ter réplicas) | - | - | `healthsys_patients` |
+| **Record Service (API)** | só pelo gateway (pode ter réplicas) | - | - | `healthsys_records` |
+| **Triage Service (API)** | só pelo gateway (pode ter réplicas) | - | - | `healthsys_triage` |
 | **Notification Service (API)** | `http://localhost:8085` · Swagger: `/swagger-ui.html` | - | - | `healthsys_notifications` |
 | **Monitoring Service (API)** | `http://localhost:8086` · Swagger: `/swagger-ui.html` | - | - | `healthsys_monitoring` |
 | **PostgreSQL (auth)** | `localhost:5432` | `auth_user` | `auth_pass` | `healthsys_auth` |
@@ -241,9 +303,9 @@ docker compose ps
 | **Prometheus** | `http://localhost:9090`| - | - | - |
 | **Mailpit** (e-mails do sistema) | `http://localhost:8025` | - | - | - |
 
-> **Portas:** o site usa a `3000` e o Grafana a `3001`. A `8080` é do API Gateway; os microsserviços vão de `8081` a `8086`.
+> **Portas:** o site usa a `3000` e o Grafana a `3001`. A `8080` é do API Gateway. `patient`, `record` e `triage` não publicam porta no computador, para poderem ter várias réplicas.
 
-> **Swagger:** abra `http://localhost:8081/swagger-ui.html`, execute o `POST /api/v1/auth/login`, copie o `token` e cole no botão **Authorize**. O mesmo token funciona no Swagger dos outros serviços (8082 a 8086).
+> **Swagger:** abra `http://localhost:8081/swagger-ui.html`, execute o `POST /api/v1/auth/login`, copie o `token` e cole no botão **Authorize**. O mesmo token funciona no Swagger dos outros serviços com porta publicada (8085 e 8086).
 
 > **Segredo do JWT:** o valor padrão serve só para desenvolvimento. Para trocar, crie um arquivo `.env` na raiz com `JWT_SECRET=<no mínimo 32 caracteres>`; o docker-compose repassa o mesmo valor a todos os serviços. Os containers Java usam o fuso `America/Sao_Paulo`, para que as datas e horas fiquem no horário de Brasília.
 
@@ -501,7 +563,11 @@ Cada pessoa recebe só o que é do seu perfil, ou o que foi enviado para ela (ex
 
 
 ### Health checks
-`GET /actuator/health` em cada serviço (`8080` a `8086`) — público.
+`GET /actuator/health` em cada serviço — público. `patient`, `record` e `triage` são consultados de dentro da rede do Docker:
+
+```powershell
+docker compose exec -T api-gateway wget -qO- http://triage-service:8084/actuator/health
+```
 
 ---
 

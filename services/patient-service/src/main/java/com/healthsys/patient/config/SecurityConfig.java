@@ -23,6 +23,7 @@ import org.springframework.security.web.SecurityFilterChain;
  *   - Registrar alergia: MEDICO e ENFERMEIRO.
  * - Foto e anexos: RECEPCIONISTA, MEDICO e ENFERMEIRO; laudo só MEDICO e ENFERMEIRO.
  * - Exportar a lista (CSV) e a ficha (PDF): todos os perfis.
+ * - Relatório de cadastros (só contagens): ADMIN e MEDICO.
  * A ordem importa: a primeira regra que combinar com a requisição é a que vale.
  */
 @Configuration
@@ -62,6 +63,8 @@ public class SecurityConfig {
                                 "/api/v1/pacientes/*/alergias",
                                 "/api/v1/pacientes/*/vacinas",
                                 "/api/v1/pacientes/*/atendimentos").hasAnyRole("MEDICO", "ENFERMEIRO")
+                        // Relatório só com contagens: precisa vir antes de "/api/v1/pacientes/*".
+                        .requestMatchers(HttpMethod.GET, "/api/v1/pacientes/relatorio").hasAnyRole("ADMIN", "MEDICO")
                         // Cadastro do paciente
                         .requestMatchers(HttpMethod.POST, "/api/v1/pacientes").hasRole("RECEPCIONISTA")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/pacientes/*").hasRole("RECEPCIONISTA")

@@ -6,6 +6,10 @@ spring:
     name: api-gateway
   cloud:
     gateway:
+      # Renova as conexões de tempos em tempos: com réplicas (--scale), as novas passam a receber chamadas.
+      httpclient:
+        pool:
+          max-life-time: 30s
       default-filters:
         # Repassa o Host original (ex.: localhost:3000), para o header Location das respostas 201 apontar para o endereço público.
         - PreserveHostHeader
@@ -14,7 +18,7 @@ spring:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/v1/auth/**,/api/v1/usuarios/**,/api/v1/profissionais,/api/v1/profissionais/**
+            - Path=/api/v1/auth/**,/api/v1/usuarios/**,/api/v1/profissionais,/api/v1/profissionais/**,/api/v1/unidades,/api/v1/unidades/**
           filters:
             - name: CircuitBreaker
               args:

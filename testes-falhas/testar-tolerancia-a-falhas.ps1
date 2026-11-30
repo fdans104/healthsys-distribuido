@@ -31,6 +31,7 @@ $Cenarios = @($Cenarios | ForEach-Object { $_ -split ',' } | ForEach-Object { $_
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Api = 'http://localhost:8080'
+$Compose = Join-Path (Split-Path $PSScriptRoot -Parent) 'docker-compose.yml'
 $Senha = 'Teste12345'
 $Resultados = New-Object System.Collections.ArrayList
 
@@ -86,14 +87,15 @@ function ExecutarDocker([string[]]$argumentos) {
     if ($LASTEXITCODE -ne 0) { Write-Host "  (docker $($argumentos -join ' '): $saida)" -ForegroundColor DarkYellow }
 }
 
-function Parar([string]$container) {
-    Write-Host "  -> desligando $container" -ForegroundColor DarkGray
-    ExecutarDocker @('stop', $container)
+# Para e liga pelo nome do SERVIÇO no docker-compose.yml: vale também com várias réplicas.
+function Parar([string]$servico) {
+    Write-Host "  -> desligando $servico" -ForegroundColor DarkGray
+    ExecutarDocker @('compose', '-f', $Compose, 'stop', $servico)
 }
 
-function Ligar([string]$container) {
-    Write-Host "  -> ligando $container" -ForegroundColor DarkGray
-    ExecutarDocker @('start', $container)
+function Ligar([string]$servico) {
+    Write-Host "  -> ligando $servico" -ForegroundColor DarkGray
+    ExecutarDocker @('compose', '-f', $Compose, 'start', $servico)
 }
 
 # Espera até a condição dar verdadeiro (ou acabar o tempo). Devolve $true se deu certo.
@@ -106,7 +108,19 @@ function Esperar([scriptblock]$condicao, [int]$segundos, [int]$intervalo = 3) {
     return $false
 }
 
+# patient, record e triage não têm porta no computador (podem ter réplicas): são consultados
+# de dentro da rede do Docker, a partir do container do API Gateway.
+$SemPorta = @{ 8082 = 'patient-service'; 8083 = 'record-service'; 8084 = 'triage-service' }
+
+function LerInterno([int]$porta, [string]$caminho) {
+    $ErrorActionPreference = 'Continue'
+    $saida = & docker.exe compose -f $Compose exec -T api-gateway wget -q -T 5 -O - "http://$($SemPorta[$porta]):$porta$caminho" 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return ($saida -join "`n")
+}
+
 function Saudavel([int]$porta) {
+    if ($SemPorta.ContainsKey($porta)) { return ((LerInterno $porta '/actuator/health') -match '"status":"UP"') }
     $r = Chamar -Metodo GET -Caminho '/actuator/health' -Base "http://localhost:$porta" -TimeoutSeg 5
     return ($r.Status -eq 200)
 }
@@ -117,8 +131,12 @@ function EsperarSaude([int]$porta, [int]$segundos = 240) {
 
 # Lê um número das métricas do Prometheus de um serviço (ex.: healthsys_eventos_pendentes).
 function Metrica([int]$porta, [string]$padrao) {
-    $r = Invoke-WebRequest -Uri "http://localhost:$porta/actuator/prometheus" -UseBasicParsing -TimeoutSec 5
-    foreach ($linha in ($r.Content -split "`n")) {
+    if ($SemPorta.ContainsKey($porta)) {
+        $conteudo = LerInterno $porta '/actuator/prometheus'
+    } else {
+        $conteudo = (Invoke-WebRequest -Uri "http://localhost:$porta/actuator/prometheus" -UseBasicParsing -TimeoutSec 5).Content
+    }
+    foreach ($linha in ($conteudo -split "`n")) {
         if ($linha -match "^$padrao\s+([0-9.eE+-]+)") { return [double]$Matches[1] }
     }
     return $null
@@ -229,12 +247,12 @@ if ($Cenarios -contains 'A') {
     Titulo 'A) Redis (cache distribuído) fora do ar'
     try {
         [void](Chamar -Metodo GET -Caminho "/api/v1/pacientes/$pacienteId" -Token $tokenRecepcao)
-        Parar 'healthsys-redis'
+        Parar 'redis'
         Start-Sleep -Seconds 2
         $r = Chamar -Metodo GET -Caminho "/api/v1/pacientes/$pacienteId" -Token $tokenRecepcao
         Registrar 'A' 'Ficha do paciente continua abrindo sem o cache (busca direto no PostgreSQL)' ($r.Status -eq 200) "(status $($r.Status), $([math]::Round($r.Segundos, 1)) s)"
     } finally {
-        Ligar 'healthsys-redis'
+        Ligar 'redis'
     }
     $ok = Esperar { (Chamar -Metodo GET -Caminho "/api/v1/pacientes/$pacienteId" -Token $tokenRecepcao).Status -eq 200 } 30
     Registrar 'A' 'Com o Redis de volta, tudo normal' $ok
@@ -245,14 +263,14 @@ if ($Cenarios -contains 'B') {
     CancelarTriagens $tokenRecepcao $pacienteId
     $antes = ContarNotificacoes $tokenEnfermeiro 'TRIAGEM_ABERTA' $pacienteId
     try {
-        Parar 'healthsys-kafka'
+        Parar 'kafka'
         Start-Sleep -Seconds 3
         $r = AbrirTriagem $tokenRecepcao $pacienteId 'Teste: Kafka fora do ar'
         Registrar 'B' 'Recepção consegue abrir a triagem mesmo sem o Kafka' ($r.Status -eq 201) "(status $($r.Status), $([math]::Round($r.Segundos, 1)) s) $($r.Erro)"
         $guardado = Esperar { (Metrica 8084 'healthsys_eventos_pendentes') -ge 1 } 30
         Registrar 'B' 'O evento ficou guardado na caixa de saída do triage-service (healthsys_eventos_pendentes >= 1)' $guardado
     } finally {
-        Ligar 'healthsys-kafka'
+        Ligar 'kafka'
     }
     $enviado = Esperar { (Metrica 8084 'healthsys_eventos_pendentes') -eq 0 } 180 5
     Registrar 'B' 'Com o Kafka de volta, o evento guardado foi enviado (pendentes = 0)' $enviado
@@ -266,14 +284,14 @@ if ($Cenarios -contains 'C') {
     CancelarTriagens $tokenRecepcao $pacienteId
     $antes = ContarNotificacoes $tokenEnfermeiro 'TRIAGEM_ABERTA' $pacienteId
     try {
-        Parar 'healthsys-notification-service'
+        Parar 'notification-service'
         Start-Sleep -Seconds 2
         $r = AbrirTriagem $tokenRecepcao $pacienteId 'Teste: notificações fora do ar'
         Registrar 'C' 'A triagem continua funcionando sem o serviço de notificações' ($r.Status -eq 201) "(status $($r.Status), $([math]::Round($r.Segundos, 1)) s) $($r.Erro)"
         $r = Chamar -Metodo GET -Caminho '/api/v1/notificacoes' -Token $tokenEnfermeiro
         Registrar 'C' 'O gateway responde 503 (serviço indisponível) na hora, sem travar' ($r.Status -eq 503 -and $r.Segundos -lt 12) "(status $($r.Status), $([math]::Round($r.Segundos, 1)) s)"
     } finally {
-        Ligar 'healthsys-notification-service'
+        Ligar 'notification-service'
     }
     [void](EsperarSaude 8085)
     $chegou = Esperar { (ContarNotificacoes $tokenEnfermeiro 'TRIAGEM_ABERTA' $pacienteId) -gt $antes } 180 5
@@ -285,7 +303,7 @@ if ($Cenarios -contains 'D') {
     Titulo 'D) Serviço de pacientes fora do ar (circuit breaker)'
     CancelarTriagens $tokenRecepcao $pacienteId
     try {
-        Parar 'healthsys-patient-service'
+        Parar 'patient-service'
         Start-Sleep -Seconds 2
         $r = Chamar -Metodo GET -Caminho '/api/v1/pacientes' -Token $tokenRecepcao
         Registrar 'D' 'Gateway responde 503 com mensagem clara, sem deixar o usuário esperando' ($r.Status -eq 503 -and $r.Segundos -lt 12) "(status $($r.Status), $([math]::Round($r.Segundos, 1)) s)"
@@ -299,7 +317,7 @@ if ($Cenarios -contains 'D') {
         $r = AbrirTriagem $tokenEnfermeiro $pacienteId 'Teste: circuito aberto'
         Registrar 'D' 'Com o circuito aberto, a resposta é imediata' ($r.Status -eq 503 -and $r.Segundos -lt 3) "($([math]::Round($r.Segundos, 2)) s)"
     } finally {
-        Ligar 'healthsys-patient-service'
+        Ligar 'patient-service'
     }
     [void](EsperarSaude 8082)
     $voltou = Esperar { (Chamar -Metodo GET -Caminho '/api/v1/pacientes' -Token $tokenRecepcao).Status -eq 200 } 90 5
@@ -312,14 +330,14 @@ if ($Cenarios -contains 'D') {
 if ($Cenarios -contains 'E') {
     Titulo 'E) Serviço de login fora do ar'
     try {
-        Parar 'healthsys-auth-service'
+        Parar 'auth-service'
         Start-Sleep -Seconds 2
         $r = Chamar -Metodo GET -Caminho '/api/v1/triagens' -Token $tokenEnfermeiro
         Registrar 'E' 'Quem já estava logado continua usando o sistema (o token é conferido em cada serviço)' ($r.Status -eq 200) "(status $($r.Status))"
         $r = Chamar -Metodo POST -Caminho '/api/v1/auth/login' -Corpo @{ email = 'teste.medico@healthsys.com'; senha = $Senha }
         Registrar 'E' 'Um login novo recebe 503 (e não um erro genérico)' ($r.Status -eq 503) "(status $($r.Status))"
     } finally {
-        Ligar 'healthsys-auth-service'
+        Ligar 'auth-service'
     }
     [void](EsperarSaude 8081)
     $voltou = Esperar { (Chamar -Metodo POST -Caminho '/api/v1/auth/login' -Corpo @{ email = 'teste.medico@healthsys.com'; senha = $Senha }).Status -eq 200 } 90 5
@@ -342,31 +360,31 @@ if ($Cenarios -contains 'F') {
     $ok = Esperar { $m = & $monitor; $m -and -not $m.semSinal -and $m.leitura } 30
     Registrar 'F' "Sinais vitais do $codigo chegando ao vivo pelo MQTT" $ok
 
-    ExecutarDocker @('exec', 'healthsys-mosquitto', 'mosquitto_pub', '-t', 'healthsys/simulador/comando', '-m', "piorar $codigo")
+    ExecutarDocker @('compose', '-f', $Compose, 'exec', '-T', 'mosquitto', 'mosquitto_pub', '-t', 'healthsys/simulador/comando', '-m', "piorar $codigo")
     $alerta = Esperar { @((Chamar -Metodo GET -Caminho '/api/v1/monitoramento/alertas' -Token $tokenEnfermeiro).Dados | Where-Object { $_.leitoCodigo -eq $codigo -and $_.gravidade -eq 'CRITICO' }).Count -ge 1 } 90 5
     Registrar 'F' 'Paciente piorou: alerta CRÍTICO criado' $alerta
     $aviso = Esperar { (ContarNotificacoes $tokenMedico 'ALERTA_SINAIS_VITAIS' $pacienteId) -ge 1 } 60 5
     Registrar 'F' 'O médico recebeu a notificação do alerta (MQTT -> monitoramento -> Kafka -> notificações)' $aviso
-    ExecutarDocker @('exec', 'healthsys-mosquitto', 'mosquitto_pub', '-t', 'healthsys/simulador/comando', '-m', "normalizar $codigo")
+    ExecutarDocker @('compose', '-f', $Compose, 'exec', '-T', 'mosquitto', 'mosquitto_pub', '-t', 'healthsys/simulador/comando', '-m', "normalizar $codigo")
 
     try {
-        Parar 'healthsys-iot-simulator'
+        Parar 'iot-simulator'
         $semSinal = Esperar { $m = & $monitor; $m -and $m.semSinal } 40
         Registrar 'F' 'Monitor desligado: a tela mostra "sem sinal do monitor" (o serviço não trava)' $semSinal
     } finally {
-        Ligar 'healthsys-iot-simulator'
+        Ligar 'iot-simulator'
     }
     $voltou = Esperar { $m = & $monitor; $m -and -not $m.semSinal } 40
     Registrar 'F' 'Monitor ligado de novo: os sinais voltam sozinhos' $voltou
 
     try {
-        Parar 'healthsys-mosquitto'
+        Parar 'mosquitto'
         $caiu = Esperar { (Metrica 8086 'healthsys_mqtt_conectado') -eq 0 } 60
         Registrar 'F' 'Broker MQTT fora: o monitoring-service percebe e continua respondendo' $caiu
         $r = Chamar -Metodo GET -Caminho '/api/v1/leitos' -Token $tokenEnfermeiro
         Registrar 'F' 'A lista de leitos continua funcionando sem o MQTT' ($r.Status -eq 200) "(status $($r.Status))"
     } finally {
-        Ligar 'healthsys-mosquitto'
+        Ligar 'mosquitto'
     }
     $reconectou = Esperar { (Metrica 8086 'healthsys_mqtt_conectado') -eq 1 } 60
     Registrar 'F' 'Broker de volta: o monitoring-service reconecta sozinho' $reconectou
@@ -385,14 +403,14 @@ if ($Cenarios -contains 'F') {
 if ($Cenarios -contains 'G') {
     Titulo 'G) Serviço de monitoramento fora do ar'
     try {
-        Parar 'healthsys-monitoring-service'
+        Parar 'monitoring-service'
         Start-Sleep -Seconds 2
         $r = Chamar -Metodo GET -Caminho '/api/v1/leitos' -Token $tokenEnfermeiro
         Registrar 'G' 'Gateway responde 503 para os leitos' ($r.Status -eq 503) "(status $($r.Status))"
         $r = Chamar -Metodo GET -Caminho "/api/v1/prontuarios/$pacienteId" -Token $tokenMedico
         Registrar 'G' 'O prontuário continua funcionando' ($r.Status -eq 200) "(status $($r.Status))"
     } finally {
-        Ligar 'healthsys-monitoring-service'
+        Ligar 'monitoring-service'
     }
     [void](EsperarSaude 8086)
     $voltou = Esperar { (Chamar -Metodo GET -Caminho '/api/v1/leitos' -Token $tokenEnfermeiro).Status -eq 200 } 90 5

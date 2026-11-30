@@ -35,6 +35,9 @@ public class EventoPendente {
 
     private String ultimoErro;
 
+    /** Até quando uma réplica está cuidando deste evento; as outras o pulam. */
+    private Instant reservadoAte;
+
     protected EventoPendente() {
     }
 
@@ -53,12 +56,14 @@ public class EventoPendente {
 
     public void registrarFalha(String erro) {
         this.tentativas++;
+        this.reservadoAte = null; // libera para a próxima rodada
         if (erro != null && erro.length() > 500) {
             erro = erro.substring(0, 500);
         }
         this.ultimoErro = erro;
     }
 
+    public Instant getReservadoAte() { return reservadoAte; }
     public String getEventoId() { return id; }
     public String getTopico() { return topico; }
     public String getChave() { return chave; }

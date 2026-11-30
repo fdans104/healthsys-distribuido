@@ -37,7 +37,7 @@ public class LeitoController {
     /** O administrador vê a situação dos leitos, mas não quem está internado (dado de saúde). */
     @GetMapping
     public List<LeitoResponse> listar(@AuthenticationPrincipal Jwt jwt) {
-        List<LeitoResponse> leitos = service.listar();
+        List<LeitoResponse> leitos = service.listar(Profissional.doToken(jwt).unidadeId());
         if ("ADMIN".equals(jwt.getClaimAsString("perfil"))) {
             return leitos.stream().map(LeitoResponse::semPaciente).toList();
         }
@@ -45,8 +45,8 @@ public class LeitoController {
     }
 
     @GetMapping("/ocupacao")
-    public List<OcupacaoSetorResponse> ocupacao() {
-        return service.ocupacao();
+    public List<OcupacaoSetorResponse> ocupacao(@AuthenticationPrincipal Jwt jwt) {
+        return service.ocupacao(Profissional.doToken(jwt).unidadeId());
     }
 
     @PostMapping
@@ -57,8 +57,8 @@ public class LeitoController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void remover(@PathVariable Integer id) {
-        service.remover(id);
+    public void remover(@PathVariable Integer id, @AuthenticationPrincipal Jwt jwt) {
+        service.remover(id, Profissional.doToken(jwt).unidadeId());
     }
 
     @PutMapping("/{id}/ocupar")

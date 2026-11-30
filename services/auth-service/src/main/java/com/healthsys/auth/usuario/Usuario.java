@@ -1,5 +1,8 @@
 package com.healthsys.auth.usuario;
 
+import com.healthsys.auth.unidade.Unidade;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -63,6 +66,15 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    /** Unidade onde a pessoa trabalha. Vai no token e filtra o que ela vê nos outros serviços. */
+    @Column(name = "id_unidade", nullable = false)
+    private Integer unidadeId = Unidade.PADRAO;
+
+    /** Só leitura: para mostrar o nome da unidade. Quem grava é o campo unidadeId. */
+    @ManyToOne
+    @JoinColumn(name = "id_unidade", insertable = false, updatable = false)
+    private Unidade unidade;
+
     protected Usuario() {
         // exigido pelo JPA
     }
@@ -93,6 +105,13 @@ public class Usuario {
     public String getEspecialidade() { return especialidade; }
     public String getTelefone() { return telefone; }
     public boolean isAtivo() { return ativo; }
+    public Integer getUnidadeId() { return unidadeId; }
+    public String getUnidadeNome() { return unidade == null ? null : unidade.getNome(); }
+
+    public void definirUnidade(Unidade unidade) {
+        this.unidade = unidade;
+        this.unidadeId = unidade.getId();
+    }
 
     public void setNome(String nome) { this.nome = nome; }
     public void setPerfil(Perfil perfil) { this.perfil = perfil; }

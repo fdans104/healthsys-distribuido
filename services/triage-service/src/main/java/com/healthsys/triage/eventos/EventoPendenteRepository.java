@@ -11,8 +11,13 @@ import java.util.List;
 
 public interface EventoPendenteRepository extends JpaRepository<EventoPendente, Long> {
 
-    /** Os mais antigos primeiro, para manter a ordem dos acontecimentos. */
-    List<EventoPendente> findTop50ByEnviadoEmIsNullOrderByIdAsc();
+    /**
+     * Reserva até 50 eventos ainda não enviados, os mais antigos primeiro. As linhas ficam travadas até o fim da
+     * transação e as outras réplicas as PULAM (SKIP LOCKED): o mesmo evento não sai duas vezes.
+     */
+    @Query(value = "SELECT * FROM eventos_pendentes WHERE enviado_em IS NULL "
+            + "ORDER BY id_evento LIMIT 50 FOR UPDATE SKIP LOCKED", nativeQuery = true)
+    List<EventoPendente> reservarPendentes();
 
     long countByEnviadoEmIsNull();
 

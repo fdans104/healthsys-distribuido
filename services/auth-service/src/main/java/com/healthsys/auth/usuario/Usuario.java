@@ -39,6 +39,10 @@ public class Usuario {
     @Column(name = "criado_em", updatable = false)
     private LocalDateTime criadoEm;
 
+    /** A conta só faz login depois que a pessoa confirma o e-mail pelo link enviado. */
+    @Column(name = "email_verificado", nullable = false)
+    private boolean emailVerificado;
+
     protected Usuario() {
         // exigido pelo JPA
     }
@@ -63,9 +67,11 @@ public class Usuario {
     public String getEmail() { return email; }
     public String getSenhaHash() { return senhaHash; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
+    public boolean isEmailVerificado() { return emailVerificado; }
 
     public void setNome(String nome) { this.nome = nome; }
     public void setPerfil(Perfil perfil) { this.perfil = perfil; }
     public void setEmail(String email) { this.email = email; }
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
+    public void setEmailVerificado(boolean emailVerificado) { this.emailVerificado = emailVerificado; }
 }

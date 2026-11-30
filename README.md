@@ -70,6 +70,7 @@ flowchart LR
 4. **Comunicação assíncrona (Kafka):** cada mudança importante vira um **evento**. O `notification-service` consome os eventos e avisa quem precisa agir, em tempo real.
 5. **IoT (MQTT):** os monitores dos leitos publicam os sinais vitais a cada 3 segundos; o `monitoring-service` mostra ao vivo e gera alertas.
 6. **Banco por serviço (RNF09):** nenhum serviço lê o banco do outro.
+7. **Migrações com Flyway:** cada serviço com PostgreSQL (auth, patient, triage, monitoring) é dono do seu esquema, versionado em `src/main/resources/db/migration` (`V1__esquema_inicial.sql`, `V2__...`). O Flyway aplica as migrações pendentes ao iniciar o serviço e registra o histórico na tabela `flyway_schema_history`. Para conferir: `docker exec healthsys-postgres-auth psql -U auth_user -d healthsys_auth -c "select version, description, success from flyway_schema_history"`.
 
 ### Permissões por perfil
 
@@ -226,6 +227,7 @@ docker compose ps
 | **Redis** | `localhost:6379` | - | - | - |
 | **Grafana** | `http://localhost:3001`| `admin` | `admin` | - |
 | **Prometheus** | `http://localhost:9090`| - | - | - |
+| **Mailpit** (e-mails do sistema) | `http://localhost:8025` | - | - | - |
 
 > **Portas:** o site usa a `3000` e o Grafana a `3001`. A `8080` é do API Gateway; os microsserviços vão de `8081` a `8086`.
 
@@ -241,7 +243,7 @@ Para pausar os containers temporariamente sem perder os dados:
 docker compose down
 ```
 
-**⚠️ Reset Completo:** Caso queiramos alterar os arquivos de inicialização (`init.sql` ou `init-mongo.js`) e recriar o banco do zero (apagando todos os dados), utilizaremos a flag `-v`:
+**⚠️ Reset Completo:** Para recriar os bancos do zero (apagando todos os dados), utilizaremos a flag `-v`. Mudança de esquema **não** exige reset: crie uma migração nova (`V3__...sql`) e o Flyway a aplica na próxima inicialização. Nunca edite uma migração que já rodou.
 ```bash
 docker compose down -v
 ```
@@ -261,6 +263,18 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/auth/login` | Público | Troca e-mail e senha por um token JWT | `200` | `400`, `401` credenciais inválidas |
 | `GET` | `/api/v1/auth/me` | Autenticado | Dados do usuário dono do token | `200` | `401` |
+| `POST` | `/api/v1/auth/esqueci-senha` | Público | Envia por e-mail um link para criar nova senha. Corpo: `{ "email" }` | `202` (sempre, exista ou não o e-mail) | `400` |
+| `POST` | `/api/v1/auth/redefinir-senha` | Público | Cria a nova senha. Corpo: `{ "token", "novaSenha" }` | `204` | `400` link inválido, usado ou expirado |
+| `POST` | `/api/v1/auth/verificar-email` | Público | Confirma o e-mail da conta. Corpo: `{ "token" }` | `204` | `400` |
+| `POST` | `/api/v1/auth/reenviar-verificacao` | Público | Reenvia o link de confirmação. Corpo: `{ "email" }` | `202` (sempre) | `400` |
+
+**Confirmação de e-mail e recuperação de senha:**
+
+- Toda conta criada pelo ADMIN recebe um e-mail com link de confirmação (válido por 24 h). Até confirmar, o login responde `403` com `"codigo": "EMAIL_NAO_VERIFICADO"`, e a tela oferece o reenvio. O administrador padrão já nasce confirmado.
+- "Esqueci minha senha" envia um link de uso único, válido por 30 minutos. Pedir de novo invalida o link anterior.
+- Os links levam um token aleatório de 256 bits; o banco guarda só o hash SHA-256 (tabela `tokens_usuario`).
+- No ambiente de desenvolvimento os e-mails não saem da máquina: abra o **Mailpit** em http://localhost:8025 e clique no link.
+- Para desligar a exigência (ex.: testes), suba o auth-service com `EXIGIR_EMAIL_VERIFICADO=false`.
 
 ```json
 // POST /api/v1/auth/login
@@ -291,6 +305,7 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 
 - `perfil` aceita `ADMIN`, `RECEPCIONISTA`, `MEDICO` ou `ENFERMEIRO`.
 - E-mails são normalizados para minúsculas e devem ser únicos.
+- A resposta traz `emailVerificado`. Trocar o e-mail de um usuário exige confirmar o novo endereço.
 - Senhas têm de 8 a 72 caracteres e são gravadas apenas como hash **BCrypt**; nenhuma resposta da API devolve a senha.
 
 ### 🩺 Pacientes (`patient-service`)

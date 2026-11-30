@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Primeira barreira de segurança: o gateway só deixa passar requisições com JWT válido
- * (exceto o login). As regras por perfil (ADMIN, MEDICO...) continuam em cada microsserviço,
+ * (exceto o login, a confirmação de e-mail e a recuperação de senha). As regras por perfil (ADMIN, MEDICO...) continuam em cada microsserviço,
  * que também revalida o token (defesa em profundidade).
  */
 @Configuration
@@ -46,7 +46,9 @@ public class SecurityConfig {
                 .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
                 .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
                 .authorizeExchange(ex -> ex
-                        .pathMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                        .pathMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/esqueci-senha",
+                                "/api/v1/auth/redefinir-senha", "/api/v1/auth/verificar-email",
+                                "/api/v1/auth/reenviar-verificacao").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth

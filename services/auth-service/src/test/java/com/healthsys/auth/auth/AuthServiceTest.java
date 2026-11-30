@@ -4,6 +4,7 @@ import com.healthsys.auth.auth.dto.LoginRequest;
 import com.healthsys.auth.auth.dto.LoginResponse;
 import com.healthsys.auth.config.JwtConfig;
 import com.healthsys.auth.exception.CredenciaisInvalidasException;
+import com.healthsys.auth.exception.EmailNaoVerificadoException;
 import com.healthsys.auth.usuario.Perfil;
 import com.healthsys.auth.usuario.Usuario;
 import com.healthsys.auth.usuario.UsuarioRepository;
@@ -27,22 +28,52 @@ import static org.mockito.Mockito.when;
 class AuthServiceTest {
 
     private UsuarioRepository repository;
+    private PasswordEncoder encoder;
+    private JwtConfig config;
+    private SecretKey chave;
     private JwtDecoder decoder;
     private AuthService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(UsuarioRepository.class);
-        PasswordEncoder encoder = new BCryptPasswordEncoder();
-        JwtConfig config = new JwtConfig();
-        SecretKey chave = JwtConfig.chave("segredo-de-teste-com-mais-de-32-caracteres");
+        encoder = new BCryptPasswordEncoder();
+        config = new JwtConfig();
+        chave = JwtConfig.chave("segredo-de-teste-com-mais-de-32-caracteres");
         decoder = config.jwtDecoder(chave);
-        service = new AuthService(repository, encoder, config.jwtEncoder(chave), 8);
+        service = new AuthService(repository, encoder, config.jwtEncoder(chave), 8, true);
 
         Usuario ana = new Usuario("Dra. Ana", Perfil.MEDICO, "ana@hospital.com", encoder.encode("senhaForte123"));
         ReflectionTestUtils.setField(ana, "id", 7);
+        ana.setEmailVerificado(true);
         when(repository.findByEmail("ana@hospital.com")).thenReturn(Optional.of(ana));
         when(repository.findByEmail("ninguem@hospital.com")).thenReturn(Optional.empty());
+
+        Usuario bia = new Usuario("Enf. Bia", Perfil.ENFERMEIRO, "bia@hospital.com", encoder.encode("senhaForte123"));
+        ReflectionTestUtils.setField(bia, "id", 8); // conta nova: e-mail ainda não confirmado
+        when(repository.findByEmail("bia@hospital.com")).thenReturn(Optional.of(bia));
+    }
+
+    @Test
+    void contaComEmailNaoConfirmadoNaoEntra() {
+        assertThatThrownBy(() -> service.login(new LoginRequest("bia@hospital.com", "senhaForte123")))
+                .isInstanceOf(EmailNaoVerificadoException.class);
+    }
+
+    @Test
+    void contaNaoConfirmadaComSenhaErradaRecebeAMesmaRespostaDeSenhaErrada() {
+        // Não revela que a conta existe e está pendente para quem não sabe a senha.
+        assertThatThrownBy(() -> service.login(new LoginRequest("bia@hospital.com", "errada123")))
+                .isInstanceOf(CredenciaisInvalidasException.class);
+    }
+
+    @Test
+    void comAExigenciaDesligadaContaNaoConfirmadaEntra() {
+        AuthService semExigencia = new AuthService(repository, encoder, config.jwtEncoder(chave), 8, false);
+
+        LoginResponse resp = semExigencia.login(new LoginRequest("bia@hospital.com", "senhaForte123"));
+
+        assertThat(decoder.decode(resp.token()).getSubject()).isEqualTo("8");
     }
 
     @Test

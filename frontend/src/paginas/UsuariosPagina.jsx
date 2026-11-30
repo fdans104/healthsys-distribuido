@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { usuariosApi } from '../api.js';
+import { authApi, usuariosApi } from '../api.js';
 import { ROTULO_PERFIL } from '../formatos.js';
 import useAvisos, { Faixas } from '../hooks/useAvisos.jsx';
 import UsuarioForm from '../components/UsuarioForm.jsx';
@@ -34,8 +34,23 @@ export default function UsuariosPagina({ usuarioLogado }) {
   async function aoSalvar(usuario, foiEdicao) {
     setEmEdicao(null);
     setVersaoForm((v) => v + 1);
-    mostrarAviso(foiEdicao ? `${usuario.nome} foi atualizado.` : `${usuario.nome} foi cadastrado.`);
+    if (!foiEdicao) {
+      mostrarAviso(`${usuario.nome} foi cadastrado. Enviamos um e-mail de confirmação para ${usuario.email}.`);
+    } else if (!usuario.emailVerificado) {
+      mostrarAviso(`${usuario.nome} foi atualizado. O novo e-mail precisa ser confirmado pelo link enviado.`);
+    } else {
+      mostrarAviso(`${usuario.nome} foi atualizado.`);
+    }
     await carregar();
+  }
+
+  async function aoReenviar(usuario) {
+    try {
+      await authApi.reenviarVerificacao(usuario.email);
+      mostrarAviso(`Link de confirmação reenviado para ${usuario.email}.`);
+    } catch (e) {
+      setErro(e.message);
+    }
   }
 
   async function aoExcluir(usuario) {
@@ -90,6 +105,7 @@ export default function UsuariosPagina({ usuarioLogado }) {
             idLogado={usuarioLogado.id}
             onEditar={setEmEdicao}
             onExcluir={aoExcluir}
+            onReenviar={aoReenviar}
           />
         </section>
       </main>

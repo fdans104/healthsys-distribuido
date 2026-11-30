@@ -66,6 +66,12 @@
             <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
         </dependency>
 
+        <!-- Envio de e-mails (confirmação de conta e recuperação de senha) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Documentação da API REST (Swagger UI em /swagger-ui.html) -->
         <dependency>
             <groupId>org.springdoc</groupId>

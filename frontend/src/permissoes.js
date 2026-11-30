@@ -10,6 +10,10 @@ export const podeCadastrarPaciente = (perfil) => perfil === 'RECEPCIONISTA';
 // Só um cadastro feito por engano pode ser excluído (o servidor recusa se já houver prontuário).
 export const podeExcluirPaciente = (perfil) => perfil === 'ADMIN';
 
+// Foto e documentos: quem atende o paciente. Laudo é dado clínico.
+export const podeVerAnexos = (perfil) => ['RECEPCIONISTA', 'MEDICO', 'ENFERMEIRO'].includes(perfil);
+export const podeEnviarLaudo = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+
 // Dado clínico é sigiloso: só médicos e enfermeiros veem o histórico.
 export const podeVerClinico = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 

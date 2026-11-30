@@ -25,6 +25,22 @@ class RegrasDeNotificacaoTest {
     }
 
     @Test
+    void pacienteCadastradoAvisaARecepcao() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_CRIADO", "{\"id\":1}"), AGORA).orElseThrow();
+
+        assertThat(n.getTitulo()).isEqualTo("Novo paciente cadastrado");
+        assertThat(n.getPerfisDestino()).containsExactly("RECEPCIONISTA");
+        assertThat(n.getMensagem()).contains("Maria Silva");
+        assertThat(n.getSecao()).isEqualTo("pacientes");
+    }
+
+    @Test
+    void edicaoEExclusaoDeCadastroNaoGeramAviso() throws Exception {
+        assertThat(RegrasDeNotificacao.traduzir(evento("PACIENTE_ATUALIZADO", "{}"), AGORA)).isEmpty();
+        assertThat(RegrasDeNotificacao.traduzir(evento("PACIENTE_REMOVIDO", "{}"), AGORA)).isEmpty();
+    }
+
+    @Test
     void pacienteNaTriagemAvisaAEnfermagem() throws Exception {
         Notificacao n = RegrasDeNotificacao.traduzir(
                 evento("TRIAGEM_ABERTA", "{\"queixaPrincipal\":\"Febre\"}"), AGORA).orElseThrow();

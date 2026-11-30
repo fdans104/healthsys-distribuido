@@ -1,40 +1,66 @@
 package com.healthsys.patient.paciente;
 
+import com.healthsys.patient.anexo.AnexoService;
 import com.healthsys.patient.clinico.ClinicoService;
+import com.healthsys.patient.clinico.Profissional;
 import com.healthsys.patient.config.CacheConfig;
+import com.healthsys.patient.eventos.RegistroDeEventos;
 import com.healthsys.patient.exception.ConflitoEdicaoException;
 import com.healthsys.patient.exception.CpfJaCadastradoException;
 import com.healthsys.patient.exception.PacienteComRegistrosClinicosException;
 import com.healthsys.patient.exception.RecursoNaoEncontradoException;
 import com.healthsys.patient.paciente.dto.PacienteRequest;
+import com.healthsys.patient.paciente.dto.PaginaResponse;
 import com.healthsys.patient.paciente.dto.PacienteResponse;
 import com.healthsys.patient.validacao.CpfUtils;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
-/** Regras de negócio do cadastro de pacientes. */
+/**
+ * Regras de negócio do cadastro de pacientes.
+ * Cada mudança no cadastro gera um evento (PACIENTE_CRIADO, PACIENTE_ATUALIZADO, PACIENTE_REMOVIDO),
+ * gravado na mesma transação e enviado depois ao Kafka (tópico "paciente.eventos").
+ */
 @Service
 public class PacienteService {
 
     /** Busca composta só por dígitos e pontuação de CPF é tratada como busca por CPF. */
     private static final Pattern PARECE_CPF = Pattern.compile("[\\d.\\-\\s]+");
 
+    static final int TAMANHO_MAXIMO = 100;
+    private static final int TAMANHO_DO_LOTE = 500;
+    private static final Set<String> ORDENAVEIS = Set.of("id", "nome", "dataNascimento", "criadoEm");
+
     private final PacienteRepository repository;
     private final ClinicoService clinico;
 
-    public PacienteService(PacienteRepository repository, ClinicoService clinico) {
+    private final AnexoService anexos;
+    private final RegistroDeEventos eventos;
+
+    public PacienteService(PacienteRepository repository, ClinicoService clinico, AnexoService anexos,
+                           RegistroDeEventos eventos) {
         this.repository = repository;
         this.clinico = clinico;
+        this.anexos = anexos;
+        this.eventos = eventos;
     }
 
     @Transactional
-    public PacienteResponse criar(PacienteRequest req) {
+    public PacienteResponse criar(PacienteRequest req, Profissional quem) {
         String cpf = CpfUtils.somenteDigitos(req.cpf());
         if (repository.existsByCpf(cpf)) {
             throw new CpfJaCadastradoException();
@@ -48,23 +74,50 @@ public class PacienteService {
                 emailOuNulo(req.email()),
                 textoOuNulo(req.endereco())
         );
-        return PacienteResponse.de(repository.save(paciente));
+        Paciente salvo = repository.save(paciente);
+        publicar("PACIENTE_CRIADO", salvo, quem);
+        return PacienteResponse.de(salvo);
     }
 
-    /** Sem busca: todos em ordem alfabética. Com busca: por trecho do nome ou início do CPF. */
+    /** Sem busca: todos, paginados. Com busca: por trecho do nome ou início do CPF. */
     @Transactional(readOnly = true)
-    public List<PacienteResponse> listar(String busca) {
-        List<Paciente> pacientes;
+    public PaginaResponse<PacienteResponse> listar(String busca, Pageable pageable) {
+        return PaginaResponse.de(buscarPagina(busca, paginaSegura(pageable)), PacienteResponse::de);
+    }
+
+    /** Um lote da exportação CSV: mesma busca da lista, em blocos maiores e sempre em ordem alfabética. */
+    @Transactional(readOnly = true)
+    public PaginaResponse<PacienteResponse> loteParaExportacao(String busca, int pagina) {
+        Pageable lote = PageRequest.of(pagina, TAMANHO_DO_LOTE, Sort.by("nome", "id"));
+        return PaginaResponse.de(buscarPagina(busca, lote), PacienteResponse::de);
+    }
+
+    private Page<Paciente> buscarPagina(String busca, Pageable pageable) {
         if (busca == null || busca.isBlank()) {
-            pacientes = repository.findAllByOrderByNomeAsc();
-        } else {
-            String termo = busca.trim();
-            String digitos = CpfUtils.somenteDigitos(termo);
-            pacientes = PARECE_CPF.matcher(termo).matches() && !digitos.isEmpty()
-                    ? repository.findByCpfStartingWithOrderByNomeAsc(digitos)
-                    : repository.findByNomeContainingIgnoreCaseOrderByNomeAsc(termo);
+            return repository.findAll(pageable);
         }
-        return pacientes.stream().map(PacienteResponse::de).toList();
+        String termo = busca.trim();
+        String digitos = CpfUtils.somenteDigitos(termo);
+        return PARECE_CPF.matcher(termo).matches() && !digitos.isEmpty()
+                ? repository.findByCpfStartingWith(digitos, pageable)
+                : repository.findByNomeContainingIgnoreCase(termo, pageable);
+    }
+
+    /**
+     * Protege o serviço do que vem na URL: no máximo 100 por página e ordenação só pelos campos previstos.
+     * O id entra como desempate, para um paciente não se repetir (nem sumir) entre duas páginas.
+     */
+    private static Pageable paginaSegura(Pageable pedido) {
+        List<Sort.Order> ordens = new ArrayList<>(pedido.getSort().stream()
+                .filter(o -> ORDENAVEIS.contains(o.getProperty()))
+                .toList());
+        if (ordens.isEmpty()) {
+            ordens.add(Sort.Order.asc("nome"));
+        }
+        if (ordens.stream().noneMatch(o -> o.getProperty().equals("id"))) {
+            ordens.add(Sort.Order.asc("id"));
+        }
+        return PageRequest.of(pedido.getPageNumber(), Math.min(pedido.getPageSize(), TAMANHO_MAXIMO), Sort.by(ordens));
     }
 
     /**
@@ -80,7 +133,7 @@ public class PacienteService {
     /** Ao editar, a cópia do cache é descartada (depois que a transação confirma). */
     @CacheEvict(cacheNames = CacheConfig.PACIENTES, key = "#p0")
     @Transactional
-    public PacienteResponse atualizar(Integer id, PacienteRequest req) {
+    public PacienteResponse atualizar(Integer id, PacienteRequest req, Profissional quem) {
         Paciente paciente = buscarEntidade(id);
 
         // RN54: só aceita a alteração de quem estava vendo a versão mais recente do registro.
@@ -102,18 +155,37 @@ public class PacienteService {
         paciente.setEmail(emailOuNulo(req.email()));
         paciente.setEndereco(textoOuNulo(req.endereco()));
         // saveAndFlush dispara o @PreUpdate agora, para a resposta já sair com "atualizadoEm".
-        return PacienteResponse.de(repository.saveAndFlush(paciente));
+        Paciente salvo = repository.saveAndFlush(paciente);
+        publicar("PACIENTE_ATUALIZADO", salvo, quem);
+        return PacienteResponse.de(salvo);
     }
 
-    /** Só exclui um cadastro feito por engano: paciente com prontuário (registros clínicos) não pode ser apagado. */
+    /**
+     * Só exclui um cadastro feito por engano: paciente com prontuário (registros clínicos ou laudos anexados)
+     * não pode ser apagado.
+     */
     @CacheEvict(cacheNames = CacheConfig.PACIENTES, key = "#p0")
     @Transactional
-    public void remover(Integer id) {
+    public void remover(Integer id, Profissional quem) {
         Paciente paciente = buscarEntidade(id);
-        if (clinico.possuiRegistrosClinicos(id)) {
+        if (clinico.possuiRegistrosClinicos(id) || anexos.possuiLaudo(id)) {
             throw new PacienteComRegistrosClinicosException();
         }
+        // As linhas dos anexos saem junto (ON DELETE CASCADE); os arquivos, só se a exclusão for confirmada.
+        anexos.apagarArquivosAoConfirmarExclusao(id);
         repository.delete(paciente);
+        publicar("PACIENTE_REMOVIDO", paciente, quem);
+    }
+
+    /** LGPD (minimização): o evento leva só o necessário. Sem CPF, telefone, e-mail ou endereço. */
+    private void publicar(String tipo, Paciente paciente, Profissional quem) {
+        Map<String, Object> dados = new LinkedHashMap<>();
+        dados.put("id", paciente.getId());
+        dados.put("nome", paciente.getNome());
+        dados.put("dataNascimento",
+                paciente.getDataNascimento() == null ? null : paciente.getDataNascimento().toString());
+        dados.put("sexo", paciente.getSexo() == null ? null : paciente.getSexo().name());
+        eventos.registrar(tipo, paciente.getId(), paciente.getNome(), quem, dados);
     }
 
     private Paciente buscarEntidade(Integer id) {

@@ -8,6 +8,10 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.LinkedHashMap;
@@ -68,6 +72,31 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                 "Corpo da requisição inválido. Verifique o JSON, se o sexo é M, F ou O, se o tipo de atendimento é "
                         + "CONSULTA, RETORNO, URGENCIA ou EMERGENCIA e se as datas estão no formato AAAA-MM-DD.");
+    }
+
+    @ExceptionHandler(ArquivoInvalidoException.class)
+    public ProblemDetail arquivoInvalido(ArquivoInvalidoException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        pd.setProperty("erros", Map.of("arquivo", ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(AcaoNaoPermitidaException.class)
+    public ProblemDetail naoPermitido(AcaoNaoPermitidaException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    /** Upload acima de spring.servlet.multipart.max-file-size. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail arquivoGrandeDemais(MaxUploadSizeExceededException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.PAYLOAD_TOO_LARGE, "O arquivo passa do limite de 5 MB.");
+    }
+
+    @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class,
+            MissingServletRequestParameterException.class})
+    public ProblemDetail envioIncompleto(Exception ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                "Envio incompleto: mande um formulário multipart com os campos 'arquivo' e 'categoria'.");
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

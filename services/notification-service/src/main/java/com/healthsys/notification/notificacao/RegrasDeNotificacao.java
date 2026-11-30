@@ -9,6 +9,7 @@ import java.util.Optional;
 
 /**
  * Traduz cada evento recebido do Kafka em um aviso para quem precisa agir, como num hospital:
+ * - Paciente novo cadastrado: avisa a RECEPÇÃO.
  * - Chegou paciente na triagem: avisa a ENFERMAGEM.
  * - Enfermagem classificou o risco: avisa o MÉDICO (risco crítico também avisa a enfermagem, em destaque).
  * - Médico chamou, finalizou ou cancelou: avisa a RECEPÇÃO.
@@ -36,6 +37,9 @@ public final class RegrasDeNotificacao {
         String autor = nomeDoAutor(evento);
 
         Aviso aviso = switch (tipo) {
+            case "PACIENTE_CRIADO" -> new Aviso("Novo paciente cadastrado",
+                    paciente + " foi cadastrado por " + autor + ".",
+                    Gravidade.INFO, List.of(RECEPCIONISTA), null, "pacientes");
             case "TRIAGEM_ABERTA" -> new Aviso("Novo paciente na triagem",
                     paciente + " chegou com a queixa: " + valorOu(texto(dados, "queixaPrincipal"), "não informada")
                             + ". Aguarda avaliação da enfermagem.",

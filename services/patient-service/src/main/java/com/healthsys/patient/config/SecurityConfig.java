@@ -1,5 +1,6 @@
 package com.healthsys.patient.config;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,6 +21,8 @@ import org.springframework.security.web.SecurityFilterChain;
  *   - Registrar atendimento: MEDICO.
  *   - Registrar vacina aplicada: ENFERMEIRO.
  *   - Registrar alergia: MEDICO e ENFERMEIRO.
+ * - Foto e anexos: RECEPCIONISTA, MEDICO e ENFERMEIRO; laudo só MEDICO e ENFERMEIRO.
+ * - Exportar a lista (CSV) e a ficha (PDF): todos os perfis.
  * A ordem importa: a primeira regra que combinar com a requisição é a que vale.
  */
 @Configuration
@@ -35,6 +38,21 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Continuação de uma resposta enviada aos poucos (CSV): o pedido original já foi autorizado.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                        // Foto e anexos: recepção e equipe clínica (laudo é restrito no AnexoService).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/anexos")
+                                .hasAnyRole("RECEPCIONISTA", "MEDICO", "ENFERMEIRO")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/pacientes/*/anexos",
+                                "/api/v1/pacientes/*/anexos/*/conteudo",
+                                "/api/v1/pacientes/*/foto").hasAnyRole("RECEPCIONISTA", "MEDICO", "ENFERMEIRO")
+                        // Exportações: quem consulta o cadastro. A parte clínica da ficha em PDF só sai para
+                        // médico e enfermeiro (ExportacaoService).
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/pacientes/exportar.csv",
+                                "/api/v1/pacientes/*/ficha.pdf")
+                                .hasAnyRole("ADMIN", "RECEPCIONISTA", "MEDICO", "ENFERMEIRO")
                         // Ficha clínica
                         .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/atendimentos").hasRole("MEDICO")
                         .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/vacinas").hasRole("ENFERMEIRO")

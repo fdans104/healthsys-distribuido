@@ -37,6 +37,12 @@ export const ROTULO_TIPO_ATENDIMENTO = {
   EMERGENCIA: 'Emergência',
 };
 export const ROTULO_SEXO = { M: 'Masculino', F: 'Feminino', O: 'Outro' };
+export const ROTULO_CATEGORIA_ANEXO = {
+  DOCUMENTO: 'Documento',
+  LAUDO: 'Laudo',
+  TERMO_CONSENTIMENTO: 'Termo de consentimento',
+  FOTO: 'Foto do paciente',
+};
 export const ROTULO_SETOR = { UTI: 'UTI', ENFERMARIA: 'Enfermaria', EMERGENCIA: 'Emergência' };
 export const SETORES = ['UTI', 'ENFERMARIA', 'EMERGENCIA'];
 export const ROTULO_STATUS_LEITO = { LIVRE: 'Livre', OCUPADO: 'Ocupado', HIGIENIZACAO: 'Em higienização' };
@@ -63,6 +69,12 @@ export function formatarTelefone(valor) {
   return resto.length > corte
     ? `(${ddd}) ${resto.slice(0, corte)}-${resto.slice(corte)}`
     : `(${ddd}) ${resto}`;
+}
+
+/** 1536 -> "2 KB" ; 2621440 -> "2,5 MB" */
+export function formatarTamanho(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 }
 
 /** "1990-05-15" -> "15/05/1990" (sem converter fuso, que poderia mudar o dia). */

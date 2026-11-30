@@ -25,6 +25,10 @@ spring:
   # Mensageria: os eventos da triagem vão para o tópico "triagem.eventos".
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Lê "paciente.eventos" para manter atualizada a cópia do nome do paciente.
+      group-id: triage-service
+      auto-offset-reset: earliest
     producer:
       acks: all
       properties:

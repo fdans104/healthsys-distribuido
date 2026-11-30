@@ -38,7 +38,7 @@ export default function InicioPagina({ usuarioLogado, irPara }) {
   useEffect(() => {
     let ativo = true;
     Promise.allSettled([
-      pacientesApi.listar(),
+      pacientesApi.listar('', { tamanho: 1 }), // só o total interessa aqui
       podeVerTriagens(perfil) ? triagemApi.listar() : Promise.resolve(null),
       podeGerenciarUsuarios(perfil) ? usuariosApi.listar() : Promise.resolve(null),
       leitosApi.ocupacao(),
@@ -111,7 +111,7 @@ function montarCartoes(perfil, dados) {
 }
 
 function montarCartoesDoPerfil(perfil, { pacientes, triagens, usuarios }) {
-  const totalPacientes = { titulo: 'Pacientes cadastrados', valor: pacientes?.length, ir: 'pacientes' };
+  const totalPacientes = { titulo: 'Pacientes cadastrados', valor: pacientes?.totalElementos, ir: 'pacientes' };
   const semAvaliacao = contar(triagens, (t) => t.status === 'PENDENTE' && !t.classificacaoRisco);
   const aguardandoMedico = contar(triagens, (t) => t.status === 'PENDENTE' && t.classificacaoRisco);
   const graves = contar(triagens, (t) => t.status === 'PENDENTE' && ['CRITICO', 'ALTO'].includes(t.classificacaoRisco));

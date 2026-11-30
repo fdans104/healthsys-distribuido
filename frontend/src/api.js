@@ -57,7 +57,8 @@ export function definirAoSessaoExpirar(fn) {
 // ---------- Requisição genérica ----------
 async function requisicao(caminho, opcoes = {}) {
   const token = tokenAtual();
-  const headers = { 'Content-Type': 'application/json' };
+  // Envio de arquivo (FormData): o próprio navegador define o Content-Type, com o separador das partes.
+  const headers = opcoes.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let resposta;
@@ -71,16 +72,54 @@ async function requisicao(caminho, opcoes = {}) {
 
   const corpo = await resposta.json().catch(() => null);
 
+  if (!resposta.ok) recusar(resposta, corpo, token);
+  return corpo;
+}
+
+/** Transforma uma resposta de erro em ApiError (e encerra a sessão se o token foi recusado). */
+function recusar(resposta, corpo, token) {
   if (resposta.status === 401 && token) {
     sessao.limpar();
     aoSessaoExpirar();
     throw new ApiError('Sua sessão expirou. Faça login novamente.', {}, 401);
   }
-  if (!resposta.ok) {
-    if (!corpo) throw new ApiError(`Servidor indisponível (erro ${resposta.status}).`, {}, resposta.status);
-    throw new ApiError(corpo.detail || `Erro ${resposta.status}`, corpo.erros || {}, resposta.status, corpo.codigo || null);
+  // O nginx recusa envios muito grandes com uma página própria, sem JSON.
+  if (resposta.status === 413 && !corpo) throw new ApiError('O arquivo passa do limite de 5 MB.', {}, 413);
+  if (!corpo) throw new ApiError(`Servidor indisponível (erro ${resposta.status}).`, {}, resposta.status);
+  throw new ApiError(corpo.detail || `Erro ${resposta.status}`, corpo.erros || {}, resposta.status, corpo.codigo || null);
+}
+
+// ---------- Arquivos protegidos ----------
+// Um <img src> ou <a href> comum não manda o token no cabeçalho. Por isso o arquivo é buscado com fetch
+// e entregue ao navegador como um endereço temporário (blob:).
+
+/** Busca um arquivo (foto, anexo, CSV ou PDF) com o token do usuário. */
+export async function buscarArquivo(caminho) {
+  const token = tokenAtual();
+  let resposta;
+  try {
+    resposta = await fetch(caminho, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError('Não foi possível falar com o servidor. O backend está ligado?');
   }
-  return corpo;
+  if (!resposta.ok) recusar(resposta, await resposta.json().catch(() => null), token);
+  try {
+    return await resposta.blob();
+  } catch {
+    throw new ApiError('O download foi interrompido. Tente novamente.');
+  }
+}
+
+/** Busca o arquivo e faz o navegador salvá-lo com o nome informado. */
+export async function baixarArquivo(caminho, nomeArquivo) {
+  const endereco = URL.createObjectURL(await buscarArquivo(caminho));
+  const link = document.createElement('a');
+  link.href = endereco;
+  link.download = nomeArquivo;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(endereco), 1000);
 }
 
 const json = (metodo, dados) => ({ method: metodo, body: JSON.stringify(dados) });
@@ -106,11 +145,35 @@ export const usuariosApi = {
 
 const PACIENTES = '/api/v1/pacientes';
 export const pacientesApi = {
-  listar: (busca = '') =>
-    requisicao(busca.trim() ? `${PACIENTES}?busca=${encodeURIComponent(busca.trim())}` : PACIENTES),
+  /** Uma página: { conteudo, pagina, tamanho, totalElementos, totalPaginas }. */
+  listar: (busca = '', { pagina = 0, tamanho = 20 } = {}) => {
+    const params = new URLSearchParams({ page: pagina, size: tamanho, sort: 'nome,asc' });
+    if (busca.trim()) params.set('busca', busca.trim());
+    return requisicao(`${PACIENTES}?${params}`);
+  },
+  /** CSV com todos os pacientes da busca (não só a página da tela). */
+  exportarCsv: (busca = '') =>
+    baixarArquivo(
+      `${PACIENTES}/exportar.csv${busca.trim() ? `?busca=${encodeURIComponent(busca.trim())}` : ''}`,
+      'pacientes.csv'),
+  baixarFicha: (id) => baixarArquivo(`${PACIENTES}/${id}/ficha.pdf`, `ficha-paciente-${id}.pdf`),
   criar: (dados) => requisicao(PACIENTES, json('POST', dados)),
   atualizar: (id, dados) => requisicao(`${PACIENTES}/${id}`, json('PUT', dados)),
   remover: (id) => requisicao(`${PACIENTES}/${id}`, { method: 'DELETE' }),
+};
+
+// Foto e anexos do paciente (recepção, médicos e enfermeiros; laudo só médicos e enfermeiros).
+export const anexosApi = {
+  listar: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/anexos`),
+  enviar: (pacienteId, categoria, arquivo) => {
+    const formulario = new FormData();
+    formulario.append('categoria', categoria);
+    formulario.append('arquivo', arquivo);
+    return requisicao(`${PACIENTES}/${pacienteId}/anexos`, { method: 'POST', body: formulario });
+  },
+  baixar: (pacienteId, anexo) =>
+    baixarArquivo(`${PACIENTES}/${pacienteId}/anexos/${anexo.id}/conteudo`, anexo.nomeOriginal),
+  foto: (pacienteId) => buscarArquivo(`${PACIENTES}/${pacienteId}/foto`),
 };
 
 // Ficha clínica do paciente (só médicos e enfermeiros têm acesso).
@@ -129,6 +192,8 @@ export const fichaApi = {
 const PRONTUARIOS = '/api/v1/prontuarios';
 export const prontuarioApi = {
   completo: (pacienteId) => requisicao(`${PRONTUARIOS}/${pacienteId}`),
+  baixarPdf: (pacienteId) =>
+    baixarArquivo(`${PRONTUARIOS}/${pacienteId}/prontuario.pdf`, `prontuario-paciente-${pacienteId}.pdf`),
   listarConsultas: (pacienteId) => requisicao(`${PRONTUARIOS}/${pacienteId}/consultas`),
   registrarConsulta: (pacienteId, dados) => requisicao(`${PRONTUARIOS}/${pacienteId}/consultas`, json('POST', dados)),
   listarExames: (pacienteId) => requisicao(`${PRONTUARIOS}/${pacienteId}/exames`),

@@ -20,6 +20,7 @@ import org.springframework.util.backoff.FixedBackOff;
 @Configuration
 public class KafkaConfig {
 
+    public static final String PACIENTE = "paciente.eventos";
     public static final String TRIAGEM = "triagem.eventos";
     public static final String PRONTUARIO = "prontuario.eventos";
     public static final String MONITORAMENTO = "monitoramento.eventos";
@@ -34,6 +35,16 @@ public class KafkaConfig {
                 log.warn("Falha ao processar evento do tópico {} (tentativa {}): {}",
                         registro.topic(), tentativa, erro.getMessage()));
         return tratamento;
+    }
+
+    @Bean
+    public NewTopic topicoPaciente() {
+        return TopicBuilder.name(PACIENTE).partitions(3).replicas(1).build();
+    }
+
+    @Bean
+    public NewTopic dltPaciente() {
+        return TopicBuilder.name(PACIENTE + ".DLT").partitions(3).replicas(1).build();
     }
 
     @Bean

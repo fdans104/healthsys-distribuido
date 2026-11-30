@@ -81,7 +81,11 @@ Pensadas como num hospital: a recepção abre a ficha e coloca o paciente na fil
 | Gerenciar usuários (RF01) | ✅ | ❌ | ❌ | ❌ |
 | Buscar pacientes e ver dados cadastrais (RF04) | ✅ | ✅ | ✅ | ✅ |
 | Cadastrar e editar dados do paciente (RF03, RF05) | ❌ | ✅ | ❌ | ❌ |
-| Excluir paciente (só se não tiver registros clínicos) | ✅ | ❌ | ❌ | ❌ |
+| Excluir paciente (só se não tiver registros clínicos nem laudos) | ✅ | ❌ | ❌ | ❌ |
+| Enviar e ver foto, documentos e termos do paciente | ❌ | ✅ | ✅ | ✅ |
+| Enviar e ver laudos anexados | ❌ | ❌ | ✅ | ✅ |
+| Exportar a lista (CSV) e a ficha cadastral (PDF) | ✅ | ✅ | ✅ | ✅ |
+| Exportar a parte clínica da ficha e o prontuário (PDF) | ❌ | ❌ | ✅ | ✅ |
 | Ver histórico clínico, alergias, vacinas e atendimentos (RF07) | ❌ | ❌ | ✅ | ✅ |
 | Registrar atendimento (RF06) | ❌ | ❌ | ✅ | ❌ |
 | Registrar vacina aplicada (RF09) | ❌ | ❌ | ❌ | ✅ |
@@ -110,10 +114,11 @@ As regras ficam no servidor (`SecurityConfig` de cada serviço); a tela só esco
 
 | Tópico | Quem publica | Eventos |
 | :--- | :--- | :--- |
+| `paciente.eventos` | patient-service | `PACIENTE_CRIADO`, `PACIENTE_ATUALIZADO`, `PACIENTE_REMOVIDO` |
 | `triagem.eventos` | triage-service | `TRIAGEM_ABERTA`, `TRIAGEM_AVALIADA`, `TRIAGEM_STATUS_ALTERADO` |
 | `prontuario.eventos` | record-service | `CONSULTA_REGISTRADA`, `EXAME_SOLICITADO`, `EXAME_RESULTADO_REGISTRADO`, `MEDICAMENTO_PRESCRITO`, `MEDICAMENTO_SUSPENSO` |
 | `monitoramento.eventos` | monitoring-service | `ALERTA_SINAIS_VITAIS`, `LEITO_OCUPADO`, `LEITO_LIBERADO`, `LEITO_HIGIENIZADO` |
-| `*.DLT` | notification-service | Mensagens que falharam 5 vezes (dead letter topic), para análise |
+| `*.DLT` | consumidores (notification, triage e monitoring) | Mensagens que não puderam ser processadas (dead letter topic), para análise |
 
 Todos os eventos têm o mesmo formato:
 
@@ -133,7 +138,8 @@ Todos os eventos têm o mesmo formato:
 - **Nenhum evento se perde (caixa de saída / transactional outbox):** o evento é gravado no banco do serviço junto com a mudança. Um publicador envia para o Kafka a cada 2 segundos e só marca como enviado depois da confirmação. Se o Kafka estiver fora, os eventos esperam e são enviados quando ele volta.
 - **Ordem:** a chave da mensagem é o id do paciente, então os eventos de um mesmo paciente chegam na ordem.
 - **Sem repetição:** a entrega é "pelo menos uma vez"; o `notification-service` usa o `eventoId` como id da notificação, então um evento repetido não gera aviso duplicado.
-- **Mensagem com defeito:** tenta 5 vezes e vai para o tópico `.DLT`, sem travar a fila.
+- **Mensagem com defeito:** depois das novas tentativas vai para o tópico `.DLT`, sem travar a fila.
+- **Nome do paciente nas cópias:** triagens e leitos guardam o nome do paciente. Quando o cadastro é corrigido (`PACIENTE_ATUALIZADO`), o `triage-service` e o `monitoring-service` atualizam a cópia. Os eventos de paciente não levam CPF nem outro dado além do necessário (id, nome, nascimento e sexo).
 - Para ver os tópicos e as mensagens: **Kafka UI** em http://localhost:8090.
 
 ## 📡 IoT: monitores dos leitos (MQTT)
@@ -313,10 +319,18 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 | Método | Rota | Acesso | Descrição | Sucesso | Erros |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/pacientes` | RECEPCIONISTA | Cadastra um paciente | `201` + header `Location` | `400`, `409` CPF já cadastrado |
-| `GET` | `/api/v1/pacientes?busca=` | Todos os perfis | Lista em ordem alfabética; `busca` filtra por trecho do nome ou início do CPF | `200` | - |
+| `GET` | `/api/v1/pacientes?busca=&page=0&size=20&sort=nome,asc` | Todos os perfis | Uma página da lista; `busca` filtra por trecho do nome ou início do CPF | `200` | - |
 | `GET` | `/api/v1/pacientes/{id}` | Todos os perfis | Busca um paciente | `200` | `404` |
 | `PUT` | `/api/v1/pacientes/{id}` | RECEPCIONISTA | Atualiza um paciente | `200` | `400`, `404`, `409` |
-| `DELETE` | `/api/v1/pacientes/{id}` | ADMIN | Remove um cadastro sem registros clínicos | `204` | `403`, `404`, `409` paciente com prontuário |
+| `DELETE` | `/api/v1/pacientes/{id}` | ADMIN | Remove um cadastro sem registros clínicos | `204` | `403`, `404`, `409` paciente com prontuário ou laudo |
+
+A lista é paginada (a primeira página é a `0`):
+
+```json
+{ "conteudo": [ { "id": 1, "nome": "Maria da Silva" } ], "pagina": 0, "tamanho": 20, "totalElementos": 10000, "totalPaginas": 500 }
+```
+
+`size` vai até 100. `sort` aceita `nome`, `id`, `dataNascimento` e `criadoEm`, com `asc` ou `desc`. A busca usa um índice de trigramas (`pg_trgm`), que continua rápido com muitos cadastros.
 
 ```json
 {
@@ -335,6 +349,23 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 - A resposta inclui a `idade`, calculada a partir da data de nascimento, e a `versao` do registro.
 - `GET /api/v1/pacientes/{id}` usa **cache distribuído no Redis** (10 minutos, descartado ao editar). Os outros serviços consultam o paciente a cada registro, então o cache tira carga do banco. Se o Redis cair, a leitura vai direto ao PostgreSQL.
 - No `PUT`, envie de volta a `versao` recebida. Se outra pessoa salvou o paciente antes, a API responde `409` e nada é gravado (RN54).
+
+### 📎 Foto, anexos e exportação
+
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/pacientes/{id}/anexos` | RECEPCIONISTA, MEDICO, ENFERMEIRO | `multipart/form-data` com `arquivo` e `categoria` (`FOTO`, `DOCUMENTO`, `LAUDO` ou `TERMO_CONSENTIMENTO`) |
+| `GET` | `/api/v1/pacientes/{id}/anexos` | RECEPCIONISTA, MEDICO, ENFERMEIRO | Lista os anexos que o perfil pode ver |
+| `GET` | `/api/v1/pacientes/{id}/anexos/{anexoId}/conteudo` | RECEPCIONISTA, MEDICO, ENFERMEIRO | Baixa o arquivo |
+| `GET` | `/api/v1/pacientes/{id}/foto` | RECEPCIONISTA, MEDICO, ENFERMEIRO | A foto mais recente (`404` se não houver) |
+| `GET` | `/api/v1/pacientes/exportar.csv?busca=` | Todos os perfis | Todos os pacientes da busca, em CSV para Excel (UTF-8, `;`, CPF mascarado) |
+| `GET` | `/api/v1/pacientes/{id}/ficha.pdf` | Todos os perfis | Dados cadastrais; para MEDICO e ENFERMEIRO inclui alergias, vacinas e atendimentos |
+| `GET` | `/api/v1/prontuarios/{pacienteId}/prontuario.pdf` | MEDICO, ENFERMEIRO | Consultas, exames e medicamentos (`record-service`) |
+
+- Anexos: até **5 MB**, só PDF, PNG ou JPEG, conferidos pelo **conteúdo** do arquivo (não pela extensão). A foto precisa ser imagem.
+- **Laudo** é dado clínico: só médico e enfermeiro enviam, listam e baixam.
+- O arquivo é gravado no volume Docker `patient-arquivos` com um nome gerado pelo servidor; o banco guarda nome original, tipo, tamanho, SHA-256 e quem enviou.
+- Todo PDF tem no rodapé quem gerou, quando, e o aviso de dados pessoais sensíveis (LGPD).
 
 ### 📋 Ficha clínica (`patient-service`, só MEDICO e ENFERMEIRO)
 
@@ -399,6 +430,7 @@ Cada pessoa recebe só o que é do seu perfil, ou o que foi enviado para ela (ex
 
 | Evento | Quem é avisado | Gravidade |
 | :--- | :--- | :--- |
+| Novo paciente cadastrado | Recepção | Informação |
 | Paciente entrou na triagem | Enfermagem | Informação |
 | Risco crítico | Médico e enfermagem | **Crítico** (aviso fica na tela até ser fechado) |
 | Risco alto / médio / baixo | Médico | Atenção / Informação |
@@ -444,7 +476,7 @@ Cada pessoa recebe só o que é do seu perfil, ou o que foi enviado para ela (ex
 | Item do cronograma | Situação |
 | :--- | :--- |
 | Implementação de API Gateway | ✅ Rotas para os 6 serviços, JWT na borda e circuit breaker por rota |
-| Integração com mensageria (Kafka) | ✅ 3 tópicos de eventos, caixa de saída, DLT e consumidor idempotente |
+| Integração com mensageria (Kafka) | ✅ 4 tópicos de eventos, caixa de saída, DLT e consumidor idempotente |
 | Implementação do serviço de triagem | ✅ Fila com classificação de risco e eventos |
 | Notificações assíncronas | ✅ `notification-service` com aviso em tempo real (SSE) por perfil |
 | Cache distribuído | ✅ Redis no `patient-service`, tolerante a falha |

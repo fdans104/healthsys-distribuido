@@ -25,5 +25,8 @@ Thumbs.db
 *.env
 *.env.local
 
+# Anexos gravados ao rodar o patient-service fora do Docker
+services/patient-service/dados/
+
 # Pacotes de commits recebidos (git bundle)
 *.bundle

@@ -23,8 +23,8 @@ export default function NovaTriagemForm({ pacienteFixo, onAberta, onCancelar }) 
     }
     let ativo = true;
     const t = setTimeout(() => {
-      pacientesApi.listar(busca)
-        .then((lista) => { if (ativo) setResultados(lista.slice(0, 6)); })
+      pacientesApi.listar(busca, { tamanho: 6 })
+        .then((pagina) => { if (ativo) setResultados(pagina.conteudo); })
         .catch((e) => { if (ativo) setErroGeral(e.message); });
     }, 300);
     return () => { ativo = false; clearTimeout(t); };

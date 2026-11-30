@@ -18,8 +18,8 @@ export default function InternarForm({ leito, onInternado, onConflito, onCancela
     }
     let ativo = true;
     const t = setTimeout(() => {
-      pacientesApi.listar(busca)
-        .then((lista) => { if (ativo) setResultados(lista.slice(0, 6)); })
+      pacientesApi.listar(busca, { tamanho: 6 })
+        .then((pagina) => { if (ativo) setResultados(pagina.conteudo); })
         .catch((e) => { if (ativo) setErro(e.message); });
     }, 300);
     return () => { ativo = false; clearTimeout(t); };

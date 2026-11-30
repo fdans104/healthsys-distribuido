@@ -1,5 +1,8 @@
 server:
   port: ${SERVER_PORT:8082}
+  tomcat:
+    # Lê o resto de um envio grande demais antes de fechar, para o navegador receber a mensagem de erro.
+    max-swallow-size: 10MB
 
 spring:
   application:
@@ -22,6 +25,29 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+  # Upload de foto e anexos: até 5 MB por arquivo.
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  mvc:
+    async:
+      # Tempo máximo para a exportação CSV, que é enviada aos poucos.
+      request-timeout: 60s
+  # Mensageria: cadastro, edição e exclusão de pacientes vão para o tópico "paciente.eventos".
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # Se o Kafka estiver fora do ar, desiste rápido: o evento continua guardado na caixa de saída.
+        max.block.ms: 3000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+        enable.idempotence: true
+    admin:
+      operation-timeout: 5s
+      close-timeout: 5s
   # Cache distribuído: GET /api/v1/pacientes/{id} fica guardado no Redis por 10 minutos (CacheConfig).
   cache:
     type: redis
@@ -32,6 +58,16 @@ spring:
       # Se o Redis cair, desiste rápido e busca no PostgreSQL (o cache é só um atalho).
       timeout: 500ms
       connect-timeout: 500ms
+
+# Pasta onde ficam a foto e os anexos (no Docker, o volume patient-arquivos).
+app:
+  arquivos:
+    dir: ${APP_ARQUIVOS_DIR:./dados/arquivos}
+
+# Caixa de saída: de quanto em quanto tempo procura eventos para enviar ao Kafka.
+eventos:
+  intervalo-ms: 2000
+  timeout-envio-ms: 5000
 
 # Mesmo segredo do auth-service: o token é validado localmente (assinatura + expiração + emissor).
 jwt:

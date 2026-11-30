@@ -204,11 +204,13 @@ Write-Host '  Todos os serviços estão no ar.' -ForegroundColor Green
 $tokenAdmin = Entrar 'admin@healthsys.com' 'admin123'
 $perfis = @(
     @{ email = 'teste.recepcao@healthsys.com'; nome = 'Teste Recepcao'; perfil = 'RECEPCIONISTA' },
-    @{ email = 'teste.enfermeiro@healthsys.com'; nome = 'Teste Enfermeiro'; perfil = 'ENFERMEIRO' },
-    @{ email = 'teste.medico@healthsys.com'; nome = 'Teste Medico'; perfil = 'MEDICO' }
+    @{ email = 'teste.enfermeiro@healthsys.com'; nome = 'Teste Enfermeiro'; perfil = 'ENFERMEIRO'; registro = '900001'; uf = 'CE' },
+    @{ email = 'teste.medico@healthsys.com'; nome = 'Teste Medico'; perfil = 'MEDICO'; registro = '900002'; uf = 'CE'; especialidade = 'Clinica Geral' }
 )
 foreach ($p in $perfis) {
-    $r = Chamar -Metodo POST -Caminho '/api/v1/usuarios' -Token $tokenAdmin -Corpo @{ nome = $p.nome; email = $p.email; senha = $Senha; perfil = $p.perfil }
+    $r = Chamar -Metodo POST -Caminho '/api/v1/usuarios' -Token $tokenAdmin -Corpo @{
+        nome = $p.nome; email = $p.email; senha = $Senha; perfil = $p.perfil
+        registroProfissional = $p.registro; ufRegistro = $p.uf; especialidade = $p.especialidade }
     if ($r.Status -ne 201 -and $r.Status -ne 409) { throw "Não foi possível criar o usuário $($p.email) (status $($r.Status))." }
 }
 $tokenRecepcao = Entrar 'teste.recepcao@healthsys.com' $Senha

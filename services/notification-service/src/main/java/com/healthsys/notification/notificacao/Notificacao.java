@@ -36,7 +36,7 @@ public class Notificacao {
     private Integer pacienteId;
     private String pacienteNome;
 
-    /** Seção da tela para onde o aviso leva: triagem, pacientes ou leitos. */
+    /** Seção da tela para onde o aviso leva: triagem, pacientes, leitos ou agenda. */
     private String secao;
 
     private String origem;

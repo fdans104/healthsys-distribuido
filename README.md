@@ -15,10 +15,10 @@ Plataforma de Gestão Hospitalar baseada em Arquitetura Distribuída, desenvolvi
 
 - **`services/`**: um microsserviço Spring Boot (Java 17) por pasta, cada um com o seu banco.
   - `api-gateway` (8080): ponto único de entrada: roteamento, validação do JWT e circuit breaker. ✅
-  - `auth-service` (8081): usuários, perfis e login com JWT (PostgreSQL). ✅
+  - `auth-service` (8081): usuários, perfis, profissionais de saúde (CRM/COREN) e login com JWT (PostgreSQL). ✅
   - `patient-service` (8082): cadastro de pacientes e ficha clínica (PostgreSQL + cache Redis). ✅
   - `record-service` (8083): prontuário eletrônico: consultas, exames e medicamentos (MongoDB). ✅
-  - `triage-service` (8084): fila de triagem e classificação de risco (PostgreSQL). ✅
+  - `triage-service` (8084): serviço de atendimento: fila de triagem, classificação de risco e agenda de consultas (PostgreSQL). ✅
   - `notification-service` (8085): notificações assíncronas: consome o Kafka e avisa em tempo real (MongoDB). ✅
   - `monitoring-service` (8086): leitos, ocupação, sinais vitais via MQTT (IoT) e alertas (PostgreSQL). ✅
 - **`frontend/`**: aplicação web (React + Vite, servida por nginx). ✅
@@ -47,6 +47,7 @@ flowchart LR
     GW --> Mon[monitoring-service :8086]
     Rec -.->|"REST + retry + circuit breaker"| Pat
     Tri -.->|"REST + retry + circuit breaker"| Pat
+    Tri -.->|"confere o médico"| Auth
     Mon -.->|"REST + retry + circuit breaker"| Pat
     Tri ==>|"triagem.eventos"| K{{Kafka}}
     Rec ==>|"prontuario.eventos"| K
@@ -78,7 +79,12 @@ Pensadas como num hospital: a recepção abre a ficha e coloca o paciente na fil
 
 | Ação | ADMIN | RECEPCIONISTA | MEDICO | ENFERMEIRO |
 | :--- | :---: | :---: | :---: | :---: |
-| Gerenciar usuários (RF01) | ✅ | ❌ | ❌ | ❌ |
+| Gerenciar usuários (RF01), desativar e reativar contas | ✅ | ❌ | ❌ | ❌ |
+| Listar profissionais ativos (nome, registro e especialidade) | ✅ | ✅ | ✅ | ✅ |
+| Marcar e cancelar consultas, emitir comprovante e fazer check-in | ❌ | ✅ | ❌ | ❌ |
+| Ver o calendário de consultas | ❌ | ✅ | ✅ (só as suas) | ❌ |
+| Concluir consulta | ❌ | ❌ | ✅ (só as suas) | ❌ |
+| Relatório de comparecimento (sem nomes de pacientes) | ✅ | ❌ | ✅ | ❌ |
 | Buscar pacientes e ver dados cadastrais (RF04) | ✅ | ✅ | ✅ | ✅ |
 | Cadastrar e editar dados do paciente (RF03, RF05) | ❌ | ✅ | ❌ | ❌ |
 | Excluir paciente (só se não tiver registros clínicos nem laudos) | ✅ | ❌ | ❌ | ❌ |
@@ -115,7 +121,7 @@ As regras ficam no servidor (`SecurityConfig` de cada serviço); a tela só esco
 | Tópico | Quem publica | Eventos |
 | :--- | :--- | :--- |
 | `paciente.eventos` | patient-service | `PACIENTE_CRIADO`, `PACIENTE_ATUALIZADO`, `PACIENTE_REMOVIDO` |
-| `triagem.eventos` | triage-service | `TRIAGEM_ABERTA`, `TRIAGEM_AVALIADA`, `TRIAGEM_STATUS_ALTERADO` |
+| `triagem.eventos` | triage-service | `TRIAGEM_ABERTA`, `TRIAGEM_AVALIADA`, `TRIAGEM_STATUS_ALTERADO`, `CONSULTA_AGENDADA`, `PACIENTE_CHECKIN`, `PACIENTE_FALTOU` |
 | `prontuario.eventos` | record-service | `CONSULTA_REGISTRADA`, `EXAME_SOLICITADO`, `EXAME_RESULTADO_REGISTRADO`, `MEDICAMENTO_PRESCRITO`, `MEDICAMENTO_SUSPENSO` |
 | `monitoramento.eventos` | monitoring-service | `ALERTA_SINAIS_VITAIS`, `LEITO_OCUPADO`, `LEITO_LIBERADO`, `LEITO_HIGIENIZADO` |
 | `*.DLT` | consumidores (notification, triage e monitoring) | Mensagens que não puderam ser processadas (dead letter topic), para análise |
@@ -299,20 +305,52 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 
 | Método | Rota | Descrição | Sucesso | Erros |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/usuarios` | Cadastra um usuário | `201` + header `Location` | `400` dados inválidos, `409` e-mail já cadastrado |
+| `POST` | `/api/v1/usuarios` | Cadastra um usuário | `201` + header `Location` | `400` dados inválidos, `409` e-mail ou registro já cadastrado |
 | `GET` | `/api/v1/usuarios` | Lista todos os usuários | `200` | - |
 | `GET` | `/api/v1/usuarios/{id}` | Busca um usuário | `200` | `404` |
 | `PUT` | `/api/v1/usuarios/{id}` | Atualiza (senha opcional; nula mantém a atual) | `200` | `400`, `404`, `409` |
+| `PUT` | `/api/v1/usuarios/{id}/ativo` | Desativa ou reativa. Corpo: `{ "ativo": false }` | `200` | `404`, `409` ao tentar desativar a si mesmo |
 | `DELETE` | `/api/v1/usuarios/{id}` | Remove um usuário | `204` | `404`, `409` ao tentar excluir a si mesmo |
 
 ```json
-{ "nome": "Dra. Ana Souza", "email": "ana@hospital.com", "senha": "senhaForte123", "perfil": "MEDICO" }
+{ "nome": "Dra. Ana Souza", "email": "ana@hospital.com", "senha": "senhaForte123", "perfil": "MEDICO",
+  "registroProfissional": "12345", "ufRegistro": "CE", "especialidade": "Cardiologia", "telefone": "(85) 98888-0000" }
 ```
+
+- **Profissionais de saúde:** `MEDICO` exige CRM, UF e especialidade; `ENFERMEIRO` exige COREN e UF (especialidade opcional); os outros perfis ignoram esses campos. O mesmo número não se repete no mesmo conselho e estado.
+- Conta desativada não faz login (`403` com `"codigo": "CONTA_DESATIVADA"`) e some da lista de profissionais. Um token já emitido continua válido até expirar (8 h), porque os serviços o conferem localmente.
 
 - `perfil` aceita `ADMIN`, `RECEPCIONISTA`, `MEDICO` ou `ENFERMEIRO`.
 - E-mails são normalizados para minúsculas e devem ser únicos.
 - A resposta traz `emailVerificado`. Trocar o e-mail de um usuário exige confirmar o novo endereço.
 - Senhas têm de 8 a 72 caracteres e são gravadas apenas como hash **BCrypt**; nenhuma resposta da API devolve a senha.
+
+### 🧑‍⚕️ Profissionais (`auth-service`, qualquer perfil logado)
+
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `GET` | `/api/v1/profissionais?perfil=MEDICO&especialidade=Cardiologia` | Médicos e enfermeiros ativos: `id`, `nome`, `perfil`, `registro`, `especialidade` (sem e-mail e telefone) |
+| `GET` | `/api/v1/profissionais/{id}` | Um profissional ativo (usado pela agenda para conferir o médico) |
+
+### 📅 Agenda de consultas (`triage-service`)
+
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/agenda/consultas` | RECEPCIONISTA | Marca. Corpo: `{ "pacienteId", "medicoId", "sala": "CONS-01", "inicio": "2026-12-01T14:00", "duracaoMinutos": 30 }` |
+| `GET` | `/api/v1/agenda/consultas?inicio=&fim=&medicoId=` | RECEPCIONISTA, MEDICO | Calendário (o médico vê só as suas) |
+| `PUT` | `/api/v1/agenda/consultas/checkin` | RECEPCIONISTA | Presença do paciente. Corpo: `{ "codigo" }` |
+| `PUT` | `/api/v1/agenda/consultas/{id}/cancelar` | RECEPCIONISTA | Corpo: `{ "motivo", "versao" }` |
+| `PUT` | `/api/v1/agenda/consultas/{id}/concluir` | MEDICO | Só a própria, depois do check-in. Corpo: `{ "versao" }` |
+| `GET` | `/api/v1/agenda/relatorios/comparecimento?inicio=2026-11-01&fim=2026-11-30` | ADMIN, MEDICO | Por médico: agendadas, presentes, faltas, canceladas e % de absenteísmo (também `.csv`) |
+
+**Regras:**
+
+- Médico, sala e paciente não podem estar em dois lugares ao mesmo tempo: `409` com o motivo. A garantia é do banco, com três *exclusion constraints* do PostgreSQL (`V2__agenda.sql`), então vale mesmo para duas marcações simultâneas.
+- Não se marca no passado (`400`). Duração padrão de 30 minutos.
+- Check-in de 60 minutos antes até 15 minutos depois do horário. Passada a tolerância, um job (a cada minuto) marca `FALTOU` e libera o horário.
+- Avisos: o médico recebe "consulta agendada" e "paciente chegou"; a recepção recebe "paciente faltou".
+- O comprovante tem um QR com o código de check-in; o campo da recepção aceita digitação ou leitor de QR USB.
+- Presença, na ficha da disciplina, é o check-in do paciente. Escala de plantão e cadastro de consultórios ficaram como próximo passo (a sala é texto livre).
 
 ### 🩺 Pacientes (`patient-service`)
 

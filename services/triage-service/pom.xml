@@ -15,7 +15,7 @@
     <artifactId>triage-service</artifactId>
     <version>0.1.0</version>
     <name>triage-service</name>
-    <description>HealthSys - Serviço de Triagem (teletriagem e classificação de risco)</description>
+    <description>HealthSys - Serviço de Atendimento (triagem, classificação de risco e agenda de consultas)</description>
 
     <properties>
         <java.version>17</java.version>

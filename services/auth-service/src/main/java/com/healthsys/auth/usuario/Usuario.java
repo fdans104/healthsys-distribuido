@@ -9,6 +9,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
@@ -43,6 +45,24 @@ public class Usuario {
     @Column(name = "email_verificado", nullable = false)
     private boolean emailVerificado;
 
+    /** Número do CRM (médico) ou COREN (enfermeiro). */
+    @Column(name = "registro_profissional", length = 20)
+    private String registroProfissional;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "uf_registro", length = 2)
+    private String ufRegistro;
+
+    @Column(length = 80)
+    private String especialidade;
+
+    @Column(length = 20)
+    private String telefone;
+
+    /** Conta desativada não entra no sistema nem aparece para novos agendamentos. */
+    @Column(nullable = false)
+    private boolean ativo = true;
+
     protected Usuario() {
         // exigido pelo JPA
     }
@@ -68,10 +88,23 @@ public class Usuario {
     public String getSenhaHash() { return senhaHash; }
     public LocalDateTime getCriadoEm() { return criadoEm; }
     public boolean isEmailVerificado() { return emailVerificado; }
+    public String getRegistroProfissional() { return registroProfissional; }
+    public String getUfRegistro() { return ufRegistro; }
+    public String getEspecialidade() { return especialidade; }
+    public String getTelefone() { return telefone; }
+    public boolean isAtivo() { return ativo; }
 
     public void setNome(String nome) { this.nome = nome; }
     public void setPerfil(Perfil perfil) { this.perfil = perfil; }
     public void setEmail(String email) { this.email = email; }
     public void setSenhaHash(String senhaHash) { this.senhaHash = senhaHash; }
     public void setEmailVerificado(boolean emailVerificado) { this.emailVerificado = emailVerificado; }
+    public void setTelefone(String telefone) { this.telefone = telefone; }
+    public void setAtivo(boolean ativo) { this.ativo = ativo; }
+
+    public void definirDadosProfissionais(DadosProfissionais dados) {
+        this.registroProfissional = dados.registro();
+        this.ufRegistro = dados.uf();
+        this.especialidade = dados.especialidade();
+    }
 }

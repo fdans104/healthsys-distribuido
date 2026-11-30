@@ -42,6 +42,27 @@ public class GlobalExceptionHandler {
         return pd;
     }
 
+    @ExceptionHandler(ContaDesativadaException.class)
+    public ProblemDetail contaDesativada(ContaDesativadaException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setProperty("codigo", "CONTA_DESATIVADA");
+        return pd;
+    }
+
+    @ExceptionHandler(RegistroJaCadastradoException.class)
+    public ProblemDetail registroDuplicado(RegistroJaCadastradoException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        pd.setProperty("erros", Map.of("registroProfissional", ex.getMessage()));
+        return pd;
+    }
+
+    @ExceptionHandler(DadosInvalidosException.class)
+    public ProblemDetail dadosInvalidos(DadosInvalidosException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        pd.setProperty("erros", ex.getErros());
+        return pd;
+    }
+
     @ExceptionHandler(TokenInvalidoException.class)
     public ProblemDetail tokenInvalido(TokenInvalidoException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());

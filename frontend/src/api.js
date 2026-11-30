@@ -141,6 +141,18 @@ export const usuariosApi = {
   criar: (dados) => requisicao(USUARIOS, json('POST', dados)),
   atualizar: (id, dados) => requisicao(`${USUARIOS}/${id}`, json('PUT', dados)),
   remover: (id) => requisicao(`${USUARIOS}/${id}`, { method: 'DELETE' }),
+  definirAtivo: (id, ativo) => requisicao(`${USUARIOS}/${id}/ativo`, json('PUT', { ativo })),
+};
+
+// Profissionais de saúde ativos (dados enxutos, visíveis a qualquer perfil logado).
+export const profissionaisApi = {
+  listar: ({ perfil, especialidade } = {}) => {
+    const params = new URLSearchParams();
+    if (perfil) params.set('perfil', perfil);
+    if (especialidade) params.set('especialidade', especialidade);
+    const qs = params.toString();
+    return requisicao(qs ? `/api/v1/profissionais?${qs}` : '/api/v1/profissionais');
+  },
 };
 
 const PACIENTES = '/api/v1/pacientes';
@@ -219,6 +231,20 @@ export const triagemApi = {
   abrir: (dados) => requisicao(TRIAGENS, json('POST', dados)),
   avaliar: (id, dados) => requisicao(`${TRIAGENS}/${id}/avaliacao`, json('PUT', dados)),
   mudarStatus: (id, dados) => requisicao(`${TRIAGENS}/${id}/status`, json('PUT', dados)),
+};
+
+// Agenda de consultas (triage-service). Datas no horário do hospital, sem fuso: "2026-12-01T14:00".
+const AGENDA = '/api/v1/agenda';
+export const agendaApi = {
+  consultas: ({ inicio, fim, medicoId }) => {
+    const params = new URLSearchParams({ inicio, fim });
+    if (medicoId) params.set('medicoId', medicoId);
+    return requisicao(`${AGENDA}/consultas?${params}`);
+  },
+  agendar: (dados) => requisicao(`${AGENDA}/consultas`, json('POST', dados)),
+  checkin: (codigo) => requisicao(`${AGENDA}/consultas/checkin`, json('PUT', { codigo })),
+  cancelar: (id, dados) => requisicao(`${AGENDA}/consultas/${id}/cancelar`, json('PUT', dados)),
+  concluir: (id, versao) => requisicao(`${AGENDA}/consultas/${id}/concluir`, json('PUT', { versao })),
 };
 
 // Notificações (notification-service): avisos de cada perfil, em tempo real.

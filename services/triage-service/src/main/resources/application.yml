@@ -50,9 +50,15 @@ eventos:
 jwt:
   secret: ${JWT_SECRET:healthsys-dev-secret-troque-em-producao-0123456789}
 
-# Endereço interno do serviço de pacientes (usado para confirmar o paciente e guardar o nome dele).
+# Endereços internos: serviço de pacientes (confirma o paciente) e de usuários (confirma o médico da consulta).
 servicos:
   pacientes-url: ${PATIENT_SERVICE_URL:http://localhost:8082}
+  auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+
+# Agenda: de quanto em quanto tempo procura pacientes que faltaram (15 minutos sem check-in).
+agenda:
+  faltas:
+    intervalo-ms: 60000
 
 springdoc:
   swagger-ui:

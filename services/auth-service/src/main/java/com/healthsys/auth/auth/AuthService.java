@@ -3,6 +3,7 @@ package com.healthsys.auth.auth;
 import com.healthsys.auth.auth.dto.LoginRequest;
 import com.healthsys.auth.auth.dto.LoginResponse;
 import com.healthsys.auth.config.JwtConfig;
+import com.healthsys.auth.exception.ContaDesativadaException;
 import com.healthsys.auth.exception.CredenciaisInvalidasException;
 import com.healthsys.auth.exception.EmailNaoVerificadoException;
 import com.healthsys.auth.usuario.Usuario;
@@ -53,7 +54,10 @@ public class AuthService {
                 .filter(u -> passwordEncoder.matches(req.senha(), u.getSenhaHash()))
                 .orElseThrow(CredenciaisInvalidasException::new);
 
-        // Conferido só depois da senha: quem não sabe a senha não descobre se a conta está pendente.
+        // Conferido só depois da senha: quem não sabe a senha não descobre se a conta está desativada ou pendente.
+        if (!usuario.isAtivo()) {
+            throw new ContaDesativadaException();
+        }
         if (exigirEmailVerificado && !usuario.isEmailVerificado()) {
             throw new EmailNaoVerificadoException();
         }

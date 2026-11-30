@@ -25,6 +25,10 @@ spring:
   # Mensageria: alertas e mudanças de leito vão para o tópico "monitoramento.eventos".
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Lê "paciente.eventos" para manter atualizada a cópia do nome do paciente.
+      group-id: monitoring-service
+      auto-offset-reset: earliest
     producer:
       acks: all
       properties:

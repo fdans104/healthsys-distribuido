@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 
@@ -18,6 +19,9 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "leitos")
+// Grava só as colunas alteradas: uma alta ou higienização em andamento não desfaz a correção do nome
+// feita pelo AtualizadorDeNomePaciente.
+@DynamicUpdate
 public class Leito {
 
     @Id

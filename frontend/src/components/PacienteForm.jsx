@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { pacientesApi } from '../api.js';
+import { anexosApi, pacientesApi } from '../api.js';
+import { ACEITA_IMAGEM, validarArquivo } from '../arquivos.js';
 import { formatarCpf, formatarTelefone, hojeIso } from '../formatos.js';
 
 const SEXOS = [
@@ -23,6 +24,7 @@ export default function PacienteForm({ paciente, onSalvo, onCancelar, onConflito
   const [errosCampo, setErrosCampo] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [foto, setFoto] = useState(null);
 
   const mascaras = { cpf: formatarCpf, telefone: formatarTelefone };
 
@@ -34,9 +36,15 @@ export default function PacienteForm({ paciente, onSalvo, onCancelar, onConflito
 
   async function enviar(e) {
     e.preventDefault();
-    setEnviando(true);
     setErrosCampo({});
     setErroGeral('');
+    // A foto é conferida antes de salvar o cadastro.
+    const problemaNaFoto = foto ? validarArquivo(foto, { somenteImagem: true }) : '';
+    if (problemaNaFoto) {
+      setErrosCampo({ foto: problemaNaFoto });
+      return;
+    }
+    setEnviando(true);
 
     // Campos opcionais vazios vão como null; o backend guarda o CPF só com dígitos.
     const dados = {
@@ -53,7 +61,18 @@ export default function PacienteForm({ paciente, onSalvo, onCancelar, onConflito
       const salvo = editando
         ? await pacientesApi.atualizar(paciente.id, dados)
         : await pacientesApi.criar(dados);
-      onSalvo(salvo, editando);
+      // Neste ponto o cadastro já está salvo: se só a foto falhar, a tela avisa e ela pode ser
+      // enviada depois pela ficha (reenviar o formulário daria "CPF já cadastrado").
+      let erroNaFoto = '';
+      if (foto) {
+        try {
+          await anexosApi.enviar(salvo.id, 'FOTO', foto);
+        } catch (err) {
+          erroNaFoto = `Os dados de ${salvo.nome} foram salvos, mas a foto não foi enviada: ${err.message} `
+            + 'Envie pela ficha, na aba Documentos.';
+        }
+      }
+      onSalvo(salvo, editando, erroNaFoto);
     } catch (err) {
       // RN54: outra pessoa salvou este paciente antes. A página recarrega a lista e avisa.
       if (err.campos?.versao && onConflito) {
@@ -104,6 +123,14 @@ export default function PacienteForm({ paciente, onSalvo, onCancelar, onConflito
 
       <Campo rotulo="Endereço (opcional)" erro={errosCampo.endereco}>
         <input name="endereco" value={campos.endereco} onChange={alterar} placeholder="Rua, número, bairro, cidade" />
+      </Campo>
+
+      <Campo rotulo={editando ? 'Nova foto (opcional)' : 'Foto (opcional)'} erro={errosCampo.foto}>
+        <input
+          type="file"
+          accept={ACEITA_IMAGEM}
+          onChange={(e) => { setFoto(e.target.files[0] ?? null); setErrosCampo({ ...errosCampo, foto: '' }); }}
+        />
       </Campo>
 
       {erroGeral && <p className="erro-geral">{erroGeral}</p>}

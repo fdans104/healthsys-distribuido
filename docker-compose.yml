@@ -127,7 +127,8 @@ services:
       - healthsys-net
 
   # Mensageria: Kafka em modo KRaft (sem ZooKeeper), um único nó para o ambiente de desenvolvimento.
-  # Tópicos: triagem.eventos, prontuario.eventos e monitoramento.eventos (+ os .DLT de mensagens com problema).
+  # Tópicos: paciente.eventos, triagem.eventos, prontuario.eventos e monitoramento.eventos
+  # (+ os .DLT de mensagens com problema).
   kafka:
     image: apache/kafka:3.8.0
     container_name: healthsys-kafka
@@ -261,15 +262,21 @@ services:
     container_name: healthsys-patient-service
     restart: always
     environment:
-      <<: [*patient-db-env, *jwt-env]
+      <<: [*patient-db-env, *jwt-env, *kafka-env]
       # Cache distribuído: a ficha do paciente fica guardada no Redis por 10 minutos.
       REDIS_HOST: redis
+      # Foto e anexos dos pacientes (ficam no volume abaixo e sobrevivem a reinícios).
+      APP_ARQUIVOS_DIR: /dados/arquivos
     ports:
       - "8082:8082"
+    volumes:
+      - patient-arquivos:/dados/arquivos
     depends_on:
       postgres-patient:
         condition: service_healthy
       redis:
+        condition: service_started
+      kafka:
         condition: service_started
     networks:
       - healthsys-net
@@ -426,6 +433,7 @@ services:
 volumes:
   postgres_auth_data:
   postgres_patient_data:
+  patient-arquivos:
   postgres_triage_data:
   postgres_monitoring_data:
   mongo_data:

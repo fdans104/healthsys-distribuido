@@ -5,7 +5,10 @@ import { podeCadastrarPaciente, podeExcluirPaciente } from '../permissoes.js';
 import Modal from '../components/Modal.jsx';
 import PacienteForm from '../components/PacienteForm.jsx';
 import PacienteLista from '../components/PacienteLista.jsx';
+import Paginacao from '../components/Paginacao.jsx';
 import FichaPaciente from '../components/FichaPaciente.jsx';
+
+const POR_PAGINA = 20;
 
 /**
  * Tela de pacientes.
@@ -14,9 +17,11 @@ import FichaPaciente from '../components/FichaPaciente.jsx';
  * - Só o administrador exclui (e o servidor recusa se o paciente já tiver prontuário).
  */
 export default function PacientesPagina({ usuarioLogado }) {
-  const [pacientes, setPacientes] = useState([]);
+  const [resultado, setResultado] = useState({ conteudo: [], pagina: 0, totalElementos: 0, totalPaginas: 0 });
   const [carregando, setCarregando] = useState(true);
-  const [busca, setBusca] = useState('');
+  const [exportando, setExportando] = useState(false);
+  const [busca, setBusca] = useState(''); // o que está digitado
+  const [consulta, setConsulta] = useState({ termo: '', pagina: 0 }); // o que a lista está mostrando
   const [formulario, setFormulario] = useState(null); // null = fechado; { paciente: null } = novo; { paciente } = edição
   const [fichaAberta, setFichaAberta] = useState(null); // paciente cuja ficha está aberta, ou null = lista
   const { aviso, erro, setErro, mostrarAviso } = useAvisos();
@@ -26,13 +31,18 @@ export default function PacientesPagina({ usuarioLogado }) {
   const podeCadastrar = podeCadastrarPaciente(perfil);
   const podeExcluir = podeExcluirPaciente(perfil);
 
-  async function carregar(termo = busca) {
+  async function carregar({ termo, pagina } = consulta) {
     const id = ++ultimaBusca.current; // descarta respostas de buscas antigas que cheguem atrasadas
     setCarregando(true);
     try {
-      const lista = await pacientesApi.listar(termo);
+      const resposta = await pacientesApi.listar(termo, { pagina, tamanho: POR_PAGINA });
       if (id !== ultimaBusca.current) return;
-      setPacientes(lista);
+      // Excluiu o último da página: volta para a última que ainda existe.
+      if (resposta.conteudo.length === 0 && pagina > 0) {
+        setConsulta({ termo, pagina: Math.max(resposta.totalPaginas - 1, 0) });
+        return;
+      }
+      setResultado(resposta);
       setErro('');
     } catch (e) {
       if (id === ultimaBusca.current) setErro(e.message);
@@ -41,16 +51,39 @@ export default function PacientesPagina({ usuarioLogado }) {
     }
   }
 
-  // Busca enquanto digita, esperando 300 ms de pausa para não disparar uma requisição por tecla.
+  // Carrega ao abrir e sempre que mudar a busca ou a página.
   useEffect(() => {
-    const t = setTimeout(() => carregar(busca), 300);
+    carregar(consulta);
+  }, [consulta]);
+
+  // Busca enquanto digita, esperando 300 ms de pausa para não disparar uma requisição por tecla.
+  // Uma busca nova sempre começa na primeira página.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const termo = busca.trim();
+      setConsulta((atual) => (atual.termo === termo ? atual : { termo, pagina: 0 }));
+    }, 300);
     return () => clearTimeout(t);
   }, [busca]);
 
-  async function aoSalvar(paciente, foiEdicao) {
+  async function exportar() {
+    setExportando(true);
+    setErro('');
+    try {
+      await pacientesApi.exportarCsv(busca);
+      mostrarAviso('Arquivo pacientes.csv gerado.');
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setExportando(false);
+    }
+  }
+
+  async function aoSalvar(paciente, foiEdicao, erroNaFoto) {
     setFormulario(null);
     mostrarAviso(foiEdicao ? `${paciente.nome} foi atualizado.` : `${paciente.nome} foi cadastrado.`);
     await carregar();
+    if (erroNaFoto) setErro(erroNaFoto); // depois de carregar(), que limpa a faixa de erro
   }
 
   // RN54: alguém salvou este paciente antes. Fecha a edição, recarrega a lista (versão mais recente)
@@ -98,6 +131,9 @@ export default function PacientesPagina({ usuarioLogado }) {
             <h2>Pacientes</h2>
             <div className="acoes">
               <button className="botao botao-leve" onClick={() => carregar()}>Atualizar</button>
+              <button className="botao botao-leve" onClick={exportar} disabled={exportando}>
+                {exportando ? 'Exportando…' : 'Exportar CSV'}
+              </button>
               {podeCadastrar && (
                 <button className="botao" onClick={() => setFormulario({ paciente: null })}>+ Novo paciente</button>
               )}
@@ -112,14 +148,21 @@ export default function PacientesPagina({ usuarioLogado }) {
             aria-label="Buscar pacientes por nome ou CPF"
           />
           <PacienteLista
-            pacientes={pacientes}
+            pacientes={resultado.conteudo}
             carregando={carregando}
-            buscando={busca.trim() !== ''}
+            buscando={consulta.termo !== ''}
             podeEditar={podeCadastrar}
             podeExcluir={podeExcluir}
             onAbrirFicha={setFichaAberta}
             onEditar={(p) => setFormulario({ paciente: p })}
             onExcluir={aoExcluir}
+          />
+          <Paginacao
+            pagina={resultado.pagina}
+            totalPaginas={resultado.totalPaginas}
+            total={resultado.totalElementos}
+            carregando={carregando}
+            onMudar={(pagina) => setConsulta((atual) => ({ ...atual, pagina }))}
           />
         </section>
       </main>

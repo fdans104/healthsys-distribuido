@@ -51,6 +51,9 @@ healthsys:
     senha: ${ADMIN_SENHA:admin123}
   # Endereço do site, usado nos links dos e-mails (ex.: http://localhost:3000/redefinir-senha?token=...).
   url-publica: ${APP_URL:http://localhost:3000}
+  # Porta do servidor gRPC (RNF04): os outros microsserviços consultam os profissionais por aqui.
+  grpc:
+    porta: ${GRPC_PORT:9091}
   conta:
     # true: a conta só faz login depois de confirmar o e-mail. false: desliga a exigência (ex.: testes).
     exigir-email-verificado: ${EXIGIR_EMAIL_VERIFICADO:true}

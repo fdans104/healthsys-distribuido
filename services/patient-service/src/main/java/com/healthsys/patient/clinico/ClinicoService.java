@@ -7,6 +7,7 @@ import com.healthsys.patient.clinico.dto.AtendimentoResponse;
 import com.healthsys.patient.clinico.dto.HistoricoItem;
 import com.healthsys.patient.clinico.dto.VacinaRequest;
 import com.healthsys.patient.clinico.dto.VacinaResponse;
+import com.healthsys.patient.exception.AcaoNaoPermitidaException;
 import com.healthsys.patient.exception.RecursoNaoEncontradoException;
 import com.healthsys.patient.paciente.PacienteRepository;
 import org.springframework.stereotype.Service;
@@ -77,6 +78,7 @@ public class ClinicoService {
 
     @Transactional
     public AtendimentoResponse registrarAtendimento(Integer pacienteId, AtendimentoRequest req, Profissional profissional) {
+        exigirTipoDoPerfil(req.tipo(), profissional);
         exigirPaciente(pacienteId);
         Atendimento atendimento = new Atendimento(pacienteId, req.tipo(), req.data(),
                 textoOuNulo(req.observacoes()), profissional);
@@ -127,6 +129,20 @@ public class ClinicoService {
                 || atendimentos.existsByPacienteId(pacienteId);
     }
 
+    /** O médico registra atendimentos médicos; o enfermeiro, só o atendimento de enfermagem. */
+    private static void exigirTipoDoPerfil(TipoAtendimento tipo, Profissional profissional) {
+        if (tipo == null) {
+            return; // a validação do corpo (@NotNull) responde 400
+        }
+        boolean enfermeiro = "ENFERMEIRO".equals(profissional.perfil());
+        if (enfermeiro && tipo.medico()) {
+            throw new AcaoNaoPermitidaException("O enfermeiro registra apenas atendimentos de enfermagem.");
+        }
+        if (!enfermeiro && !tipo.medico()) {
+            throw new AcaoNaoPermitidaException("O atendimento de enfermagem é registrado pelo enfermeiro.");
+        }
+    }
+
     private void exigirPaciente(Integer pacienteId) {
         if (!pacientes.existsById(pacienteId)) {
             throw new RecursoNaoEncontradoException("Paciente " + pacienteId + " não encontrado");
@@ -146,6 +162,7 @@ public class ClinicoService {
             case RETORNO -> "retorno";
             case URGENCIA -> "urgência";
             case EMERGENCIA -> "emergência";
+            case ENFERMAGEM -> "enfermagem";
         };
     }
 

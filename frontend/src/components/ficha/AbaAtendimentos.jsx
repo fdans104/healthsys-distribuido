@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { fichaApi } from '../../api.js';
-import { podeRegistrarAtendimento } from '../../permissoes.js';
+import { podeRegistrarAtendimento, tiposDeAtendimentoDoPerfil } from '../../permissoes.js';
 import { ROTULO_TIPO_ATENDIMENTO, agoraIsoLocal, formatarDataHora } from '../../formatos.js';
 import Campo from '../Campo.jsx';
 import { Assinatura, ListaRegistros, SoLeitura } from './Registros.jsx';
 
-const TIPOS = Object.entries(ROTULO_TIPO_ATENDIMENTO);
-
-/** RF06: atendimentos do paciente. Só o médico registra (consulta, retorno, urgência, emergência). */
+/**
+ * RF06: atendimentos do paciente. O médico registra consulta, retorno, urgência e emergência;
+ * o enfermeiro registra o atendimento de enfermagem (curativo, medicação, orientação).
+ */
 export default function AbaAtendimentos({ pacienteId, perfil, mostrarAviso, setErro }) {
   const [itens, setItens] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [campos, setCampos] = useState({ tipo: 'CONSULTA', data: agoraIsoLocal(), observacoes: '' });
+  const tipos = tiposDeAtendimentoDoPerfil(perfil);
+  const [campos, setCampos] = useState({ tipo: tipos[0], data: agoraIsoLocal(), observacoes: '' });
   const [errosCampo, setErrosCampo] = useState({});
   const [enviando, setEnviando] = useState(false);
   const podeRegistrar = podeRegistrarAtendimento(perfil);
@@ -43,8 +45,8 @@ export default function AbaAtendimentos({ pacienteId, perfil, mostrarAviso, setE
     try {
       const dados = { tipo: campos.tipo, data: campos.data || null, observacoes: campos.observacoes || null };
       const novo = await fichaApi.registrarAtendimento(pacienteId, dados);
-      setCampos({ tipo: 'CONSULTA', data: agoraIsoLocal(), observacoes: '' });
-      mostrarAviso(`${ROTULO_TIPO_ATENDIMENTO[novo.tipo] ?? 'Atendimento'} registrado.`);
+      setCampos({ tipo: tipos[0], data: agoraIsoLocal(), observacoes: '' });
+      mostrarAviso(`${ROTULO_TIPO_ATENDIMENTO[novo.tipo] ?? 'Atendimento'} registrado${novo.pendenteSincronizacao ? ' (sem conexão: guardado neste computador, será enviado quando a conexão voltar)' : ''}.`);
       await carregar();
     } catch (err) {
       setErrosCampo(err.campos || {});
@@ -63,7 +65,7 @@ export default function AbaAtendimentos({ pacienteId, perfil, mostrarAviso, setE
           <div className="campo-duplo">
             <Campo rotulo="Tipo" erro={errosCampo.tipo}>
               <select name="tipo" value={campos.tipo} onChange={alterar}>
-                {TIPOS.map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}
+                {tipos.map((valor) => <option key={valor} value={valor}>{ROTULO_TIPO_ATENDIMENTO[valor]}</option>)}
               </select>
             </Campo>
             <Campo rotulo="Data e hora" erro={errosCampo.data}>
@@ -79,7 +81,7 @@ export default function AbaAtendimentos({ pacienteId, perfil, mostrarAviso, setE
           </button>
         </form>
       ) : (
-        <SoLeitura>O registro de atendimentos é feito pelo médico.</SoLeitura>
+        <SoLeitura>O registro de atendimentos é feito pelo médico e pela enfermagem.</SoLeitura>
       )}
 
       <ListaRegistros itens={itens} carregando={carregando} vazio="Nenhum atendimento registrado.">

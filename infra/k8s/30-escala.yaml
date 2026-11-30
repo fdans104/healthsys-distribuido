@@ -1,0 +1,137 @@
+# Escalabilidade horizontal (RNF13) e alta disponibilidade (RNF14).
+# O HPA precisa do metrics-server no cluster (no minikube: minikube addons enable metrics-server).
+---
+# api-gateway: começa com 2 instâncias e cria até 5 quando a CPU média passa de 70%.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api-gateway
+  namespace: healthsys
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api-gateway }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# Em manutenção do cluster (ex.: troca de nó), pelo menos 1 instância de api-gateway continua atendendo.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-gateway
+  namespace: healthsys
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: api-gateway }
+---
+# patient-service: começa com 2 instâncias e cria até 6 quando a CPU média passa de 70%.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: patient-service
+  namespace: healthsys
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: patient-service }
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# Em manutenção do cluster (ex.: troca de nó), pelo menos 1 instância de patient-service continua atendendo.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: patient-service
+  namespace: healthsys
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: patient-service }
+---
+# record-service: começa com 2 instâncias e cria até 5 quando a CPU média passa de 70%.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: record-service
+  namespace: healthsys
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: record-service }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# Em manutenção do cluster (ex.: troca de nó), pelo menos 1 instância de record-service continua atendendo.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: record-service
+  namespace: healthsys
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: record-service }
+---
+# triage-service: começa com 2 instâncias e cria até 5 quando a CPU média passa de 70%.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: triage-service
+  namespace: healthsys
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: triage-service }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# Em manutenção do cluster (ex.: troca de nó), pelo menos 1 instância de triage-service continua atendendo.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: triage-service
+  namespace: healthsys
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: triage-service }
+---
+# auth-service: começa com 2 instâncias e cria até 4 quando a CPU média passa de 70%.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: auth-service
+  namespace: healthsys
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: auth-service }
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }
+---
+# Em manutenção do cluster (ex.: troca de nó), pelo menos 1 instância de auth-service continua atendendo.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: auth-service
+  namespace: healthsys
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: auth-service }

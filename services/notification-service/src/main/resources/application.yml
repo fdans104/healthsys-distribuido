@@ -29,6 +29,11 @@ spring:
 jwt:
   secret: ${JWT_SECRET:healthsys-dev-secret-troque-em-producao-0123456789}
 
+# Comunicação interna por gRPC (RNF04): confere o destinatário das mensagens no auth-service.
+healthsys:
+  grpc:
+    auth-endereco: ${AUTH_GRPC_ENDERECO:localhost:9091}
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

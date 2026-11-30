@@ -50,6 +50,7 @@ export const ROTULO_TIPO_ATENDIMENTO = {
   RETORNO: 'Retorno',
   URGENCIA: 'Urgência',
   EMERGENCIA: 'Emergência',
+  ENFERMAGEM: 'Atendimento de enfermagem',
 };
 export const ROTULO_SEXO = { M: 'Masculino', F: 'Feminino', O: 'Outro' };
 export const ROTULO_CATEGORIA_ANEXO = {

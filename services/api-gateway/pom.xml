@@ -48,6 +48,14 @@
             <artifactId>spring-cloud-starter-circuitbreaker-reactor-resilience4j</artifactId>
         </dependency>
 
+        <!-- Descoberta de serviços no Kubernetes (RNF08): com as rotas em "lb://nome-do-servico", o gateway
+             pergunta ao Kubernetes quais instâncias (pods) estão prontas e distribui as chamadas entre elas.
+             Fora do Kubernetes (docker compose) fica desligado e as rotas usam http://nome:porta. -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-kubernetes-client-loadbalancer</artifactId>
+        </dependency>
+
         <!-- Validação do JWT na borda, antes de chegar aos microsserviços -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

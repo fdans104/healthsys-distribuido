@@ -17,7 +17,10 @@ export const podeEnviarLaudo = (perfil) => perfil === 'MEDICO' || perfil === 'EN
 // Dado clínico é sigiloso: só médicos e enfermeiros veem o histórico.
 export const podeVerClinico = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 
-export const podeRegistrarAtendimento = (perfil) => perfil === 'MEDICO';
+// O médico registra consulta, retorno, urgência e emergência; o enfermeiro, o atendimento de enfermagem.
+export const podeRegistrarAtendimento = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+export const tiposDeAtendimentoDoPerfil = (perfil) =>
+  perfil === 'ENFERMEIRO' ? ['ENFERMAGEM'] : ['CONSULTA', 'RETORNO', 'URGENCIA', 'EMERGENCIA'];
 export const podeRegistrarVacina = (perfil) => perfil === 'ENFERMEIRO';
 export const podeRegistrarAlergia = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 
@@ -60,3 +63,6 @@ export const podeMonitorar = (perfil) => perfil === 'MEDICO' || perfil === 'ENFE
 // O administrador não recebe avisos clínicos.
 export const recebeNotificacoes = (perfil) => perfil !== 'ADMIN';
 
+
+// Comunicação entre profissionais (RF17, RN42/RN43): só quem já tem acesso a dado clínico.
+export const podeTrocarMensagens = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';

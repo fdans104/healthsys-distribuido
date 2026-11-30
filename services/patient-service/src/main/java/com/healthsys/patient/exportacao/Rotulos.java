@@ -29,6 +29,7 @@ final class Rotulos {
             case RETORNO -> "Retorno";
             case URGENCIA -> "Urgência";
             case EMERGENCIA -> "Emergência";
+            case ENFERMAGEM -> "Atendimento de enfermagem";
         };
     }
 }

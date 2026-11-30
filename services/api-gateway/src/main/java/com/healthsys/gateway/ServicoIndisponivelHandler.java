@@ -94,7 +94,7 @@ public class ServicoIndisponivelHandler implements WebExceptionHandler {
         if (rota == null) {
             return "desconhecido";
         }
-        // A rota do canal em tempo real ("notification-service-stream") é do mesmo serviço.
-        return rota.getId().replace("-stream", "");
+        // As rotas do canal em tempo real ("notification-service-stream" e "-ws") são do mesmo serviço.
+        return rota.getId().replace("-stream", "").replace("-ws", "");
     }
 }

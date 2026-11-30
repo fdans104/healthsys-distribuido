@@ -37,7 +37,7 @@ export default function AvaliacaoForm({ triagem, onAvaliada, onConflito, onCance
         saturacao: numeroOuNulo(campos.saturacao),
         classificacaoRisco: campos.classificacaoRisco || null,
         versao: triagem.versao, // RN54
-      });
+      }, { pacienteNome: triagem.pacienteNome });
       onAvaliada(salva);
     } catch (err) {
       if (err.campos?.versao && onConflito) {

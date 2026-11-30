@@ -18,7 +18,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * - Cadastrar e editar os dados cadastrais: RECEPCIONISTA (é a recepção que abre e atualiza a ficha).
  * - Excluir paciente: ADMIN, e só se ele não tiver registros clínicos (ver PacienteService).
  * - Histórico clínico, alergias, vacinas e atendimentos: só MEDICO e ENFERMEIRO (dado clínico é sigiloso).
- *   - Registrar atendimento: MEDICO.
+ *   - Registrar atendimento: MEDICO (consulta, retorno, urgência, emergência) e ENFERMEIRO (atendimento de enfermagem).
  *   - Registrar vacina aplicada: ENFERMEIRO.
  *   - Registrar alergia: MEDICO e ENFERMEIRO.
  * - Foto e anexos: RECEPCIONISTA, MEDICO e ENFERMEIRO; laudo só MEDICO e ENFERMEIRO.
@@ -55,7 +55,7 @@ public class SecurityConfig {
                                 "/api/v1/pacientes/*/ficha.pdf")
                                 .hasAnyRole("ADMIN", "RECEPCIONISTA", "MEDICO", "ENFERMEIRO")
                         // Ficha clínica
-                        .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/atendimentos").hasRole("MEDICO")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/atendimentos").hasAnyRole("MEDICO", "ENFERMEIRO")
                         .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/vacinas").hasRole("ENFERMEIRO")
                         .requestMatchers(HttpMethod.POST, "/api/v1/pacientes/*/alergias").hasAnyRole("MEDICO", "ENFERMEIRO")
                         .requestMatchers(HttpMethod.GET,

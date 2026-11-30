@@ -22,10 +22,11 @@ const PAPEIS = {
   ],
   ENFERMEIRO: [
     'Avalia o paciente na triagem e classifica o risco.',
-    'Registra vacinas aplicadas e alergias.',
+    'Registra atendimentos de enfermagem, vacinas aplicadas e alergias.',
     'Consulta o prontuário e registra resultados de exames.',
     'Interna pacientes nos leitos, acompanha os sinais vitais e confirma a higienização.',
     'Registra a entrada e a saída dos próprios plantões.',
+    'Troca mensagens sobre os pacientes com médicos e outros enfermeiros.',
   ],
   MEDICO: [
     'Chama o paciente da fila, atende e finaliza a triagem.',
@@ -34,6 +35,7 @@ const PAPEIS = {
     'Registra alergias e consulta todo o histórico clínico.',
     'Acompanha os monitores dos leitos e é avisado quando um paciente piora.',
     'Registra a presença nos próprios plantões e consulta os relatórios.',
+    'Troca mensagens sobre os pacientes com a equipe de enfermagem e outros médicos.',
   ],
 };
 

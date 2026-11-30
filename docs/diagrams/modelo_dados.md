@@ -6,7 +6,7 @@ erDiagram
     USUARIOS {
         int id_usuario PK
         string nome
-        string perfil "MEDICO, ENFERMEIRO, ADMIN"
+        string perfil "ADMIN, RECEPCIONISTA, MEDICO, ENFERMEIRO"
         string email UK
         string senha_hash "Bcrypt"
         timestamp criado_em
@@ -95,4 +95,40 @@ classDiagram
     Prontuario_Documento *-- Exame : contém lista de
     Prontuario_Documento *-- Medicamento : contém lista de
     Prontuario_Documento *-- Consulta : contém lista de
+``````
+
+---
+
+### 3. Notificações e mensagens (MongoDB do `notification-service`)
+Banco próprio (`healthsys_notifications`, RNF09). As notificações nascem dos eventos do Kafka; as mensagens, da conversa entre profissionais (RF17).
+
+```mermaid
+classDiagram
+    class Notificacao {
+        +String _id "= eventoId do Kafka (sem duplicar)"
+        +String tipo
+        +String titulo
+        +String mensagem
+        +String gravidade "INFO, ATENCAO, CRITICO"
+        +Array~String~ perfisDestino
+        +Integer usuarioDestinoId
+        +Integer pacienteId
+        +Integer unidadeId
+        +Array~Integer~ lidaPor
+        +Date criadaEm "apagada após 30 dias (TTL)"
+    }
+
+    class Mensagem {
+        +String _id
+        +String conversa "menorId-maiorId"
+        +Integer remetenteId
+        +String remetenteNome
+        +Integer destinatarioId
+        +String destinatarioNome
+        +Integer unidadeId
+        +Integer pacienteId "opcional"
+        +String texto
+        +Date enviadaEm
+        +Date lidaEm
+    }
 ```

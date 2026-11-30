@@ -5,6 +5,12 @@ spring:
   application:
     name: api-gateway
   cloud:
+    # RNF08: no Kubernetes as rotas usam "lb://<serviço>" (ver infra/k8s): o Spring Cloud Kubernetes lista
+    # os pods PRONTOS de cada serviço (readiness) e o gateway alterna entre eles. Instância que falha no
+    # health check sai da lista sozinha. Fora do Kubernetes isso fica desligado (rotas com http://).
+    kubernetes:
+      loadbalancer:
+        mode: POD
     gateway:
       # Renova as conexões de tempos em tempos: com réplicas (--scale), as novas passam a receber chamadas.
       httpclient:
@@ -51,8 +57,16 @@ spring:
               args:
                 name: triageService
 
-        # Canal em tempo real (SSE): conexão longa, por isso fica SEM o circuit breaker (que cortaria em 10 s).
-        # Precisa vir antes da rota geral de notificações.
+        # Canal em tempo real por WebSocket (RNF06). O gateway repassa o "upgrade" da conexão (ws://).
+        # O token vai na primeira mensagem da conexão e é validado pelo notification-service.
+        # Conexão longa: SEM circuit breaker. Precisa vir antes da rota geral de notificações.
+        - id: notification-service-ws
+          uri: ${NOTIFICATION_WS_URL:ws://localhost:8085}
+          predicates:
+            - Path=/api/v1/notificacoes/ws
+
+        # Canal em tempo real (SSE, plano B do WebSocket): conexão longa, por isso fica SEM o circuit breaker
+        # (que cortaria em 10 s). Precisa vir antes da rota geral de notificações.
         - id: notification-service-stream
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
           predicates:
@@ -61,7 +75,7 @@ spring:
         - id: notification-service
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
           predicates:
-            - Path=/api/v1/notificacoes,/api/v1/notificacoes/**
+            - Path=/api/v1/notificacoes,/api/v1/notificacoes/**,/api/v1/mensagens,/api/v1/mensagens/**
           filters:
             - name: CircuitBreaker
               args:

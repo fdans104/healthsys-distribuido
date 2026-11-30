@@ -116,6 +116,42 @@ class RegrasDeNotificacaoTest {
         assertThat(n.getSecao()).isEqualTo("leitos");
     }
 
+    private static final String DADOS_DA_CONSULTA =
+            "{\"medicoId\":7,\"medicoNome\":\"Dra. Ana\",\"inicio\":\"2026-12-01T14:30\",\"sala\":\"CONS-03\"}";
+
+    @Test
+    void consultaAgendadaAvisaSoOMedicoDela() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("CONSULTA_AGENDADA", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getUsuarioDestinoId()).isEqualTo(7);
+        assertThat(n.destinadaA(7, "MEDICO")).isTrue();
+        assertThat(n.destinadaA(8, "MEDICO")).isFalse();
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva foi agendado para 01/12 às 14:30 na sala CONS-03.");
+        assertThat(n.getGravidade()).isEqualTo(Gravidade.INFO);
+        assertThat(n.getSecao()).isEqualTo("agenda");
+    }
+
+    @Test
+    void pacienteQueChegouAvisaOMedicoEmDestaque() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_CHECKIN", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getUsuarioDestinoId()).isEqualTo(7);
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva chegou para 14:30, sala CONS-03.");
+        assertThat(n.getGravidade()).isEqualTo(Gravidade.ATENCAO);
+    }
+
+    @Test
+    void pacienteQueFaltouAvisaARecepcao() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_FALTOU", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getPerfisDestino()).containsExactly("RECEPCIONISTA");
+        assertThat(n.getUsuarioDestinoId()).isNull();
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva não compareceu à consulta de 01/12 às 14:30 com Dra. Ana.");
+    }
+
     @Test
     void consultaRegistradaNaoGeraAviso() throws Exception {
         Optional<Notificacao> n = RegrasDeNotificacao.traduzir(evento("CONSULTA_REGISTRADA", "{}"), AGORA);

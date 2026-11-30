@@ -3,6 +3,7 @@ package com.healthsys.auth.auth;
 import com.healthsys.auth.auth.dto.LoginRequest;
 import com.healthsys.auth.auth.dto.LoginResponse;
 import com.healthsys.auth.config.JwtConfig;
+import com.healthsys.auth.exception.ContaDesativadaException;
 import com.healthsys.auth.exception.CredenciaisInvalidasException;
 import com.healthsys.auth.exception.EmailNaoVerificadoException;
 import com.healthsys.auth.usuario.Perfil;
@@ -87,6 +88,17 @@ class AuthServiceTest {
         assertThat(resp.tipo()).isEqualTo("Bearer");
         assertThat(resp.expiraEm()).isAfter(Instant.now());
         assertThat(resp.usuario().id()).isEqualTo(7);
+    }
+
+    @Test
+    void contaDesativadaNaoEntraMesmoComASenhaCerta() {
+        repository.findByEmail("ana@hospital.com").orElseThrow().setAtivo(false);
+
+        assertThatThrownBy(() -> service.login(new LoginRequest("ana@hospital.com", "senhaForte123")))
+                .isInstanceOf(ContaDesativadaException.class);
+        // Quem não sabe a senha não descobre que a conta existe e está desativada.
+        assertThatThrownBy(() -> service.login(new LoginRequest("ana@hospital.com", "errada123")))
+                .isInstanceOf(CredenciaisInvalidasException.class);
     }
 
     @Test

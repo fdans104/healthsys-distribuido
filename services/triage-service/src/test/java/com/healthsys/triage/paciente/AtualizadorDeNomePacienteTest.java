@@ -1,6 +1,7 @@
 package com.healthsys.triage.paciente;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.healthsys.triage.agenda.AgendamentoRepository;
 import com.healthsys.triage.triagem.TriagemRepository;
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +14,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class AtualizadorDeNomePacienteTest {
 
     private final TriagemRepository triagens = mock(TriagemRepository.class);
-    private final AtualizadorDeNomePaciente atualizador = new AtualizadorDeNomePaciente(triagens, new ObjectMapper());
+    private final AgendamentoRepository agendamentos = mock(AgendamentoRepository.class);
+    private final AtualizadorDeNomePaciente atualizador =
+            new AtualizadorDeNomePaciente(triagens, agendamentos, new ObjectMapper());
 
     private static String evento(String tipo) {
         return """
@@ -26,6 +29,7 @@ class AtualizadorDeNomePacienteTest {
         atualizador.receber(evento("PACIENTE_ATUALIZADO"));
 
         verify(triagens).atualizarNomeDoPaciente(3, "Maria Souza");
+        verify(agendamentos).atualizarNomeDoPaciente(3, "Maria Souza");
     }
 
     @Test
@@ -41,7 +45,7 @@ class AtualizadorDeNomePacienteTest {
         atualizador.receber(evento("PACIENTE_CRIADO"));
         atualizador.receber(evento("PACIENTE_REMOVIDO"));
 
-        verifyNoInteractions(triagens);
+        verifyNoInteractions(triagens, agendamentos);
     }
 
     @Test
@@ -50,6 +54,6 @@ class AtualizadorDeNomePacienteTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> atualizador.receber("{\"tipo\":\"PACIENTE_ATUALIZADO\",\"pacienteId\":3}"))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(triagens);
+        verifyNoInteractions(triagens, agendamentos);
     }
 }

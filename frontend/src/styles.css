@@ -50,7 +50,7 @@ body {
 .subtitulo { color: var(--texto-suave); }
 
 /* Abas de navegação (Pacientes | Usuários) */
-.abas { display: flex; gap: 4px; }
+.abas { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .aba {
   font: inherit; font-weight: 500; cursor: pointer; color: var(--texto-suave);
   background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 6px 12px;
@@ -79,7 +79,6 @@ body {
 .campo-duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .campo-duplo .campo { min-width: 0; }
 .secundario { color: var(--texto-suave); }
-.linha-secundaria { color: var(--texto-suave); font-size: 13px; }
 .linha-secundaria { color: var(--texto-suave); font-size: 13px; }
 
 .conteudo { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
@@ -137,6 +136,13 @@ body {
 .etiqueta-medico { color: var(--primaria); }
 .etiqueta-enfermeiro { color: #3b5bdb; }
 .etiqueta-pendente { margin-left: 6px; color: #b35c00; font-size: 11px; }
+.etiqueta-inativo { margin-left: 6px; color: var(--perigo); font-size: 11px; }
+.acoes-quebra { flex-wrap: wrap; min-width: 185px; }
+.tabela-usuarios td { white-space: normal; }
+.tabela-usuarios .linha-secundaria { overflow-wrap: anywhere; }
+.tabela-usuarios .etiqueta { display: inline-block; white-space: nowrap; }
+.tabela-usuarios .acoes-linha .botao { padding: 4px 10px; font-size: 13px; }
+.campo-registro { grid-template-columns: 2fr 1fr; }
 @media (prefers-color-scheme: dark) {
   .etiqueta-admin { color: #f2c46d; }
   .etiqueta-enfermeiro { color: #91a7ff; }
@@ -375,3 +381,64 @@ code { font-size: 13px; }
 .foto-vazia { display: grid; place-items: center; background: var(--cartao); color: var(--primaria); font-weight: 700; font-size: 20px; }
 .campo input[type="file"] { max-width: 100%; }
 .anexo-nome { min-width: 0; overflow-wrap: anywhere; }
+
+/* Agenda: check-in, filtros, legenda e calendário */
+.checkin { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.checkin .busca { flex: 1 1 260px; width: auto; margin: 0; font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.checkin + p { margin: 10px 0 0; }
+.agenda-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+.agenda-filtros .busca { width: auto; max-width: 100%; margin: 0; }
+.agenda-opcao { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.legenda { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--texto-suave); }
+.legenda li { display: inline-flex; align-items: center; gap: 5px; }
+.legenda li::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--cor-consulta); }
+.legenda-agendado, .consulta-agendado { --cor-consulta: #0f766e; }
+.legenda-presente, .consulta-presente { --cor-consulta: #1c7ed6; }
+.legenda-concluido, .consulta-concluido { --cor-consulta: #2b8a3e; }
+.legenda-faltou, .consulta-faltou { --cor-consulta: #d9480f; }
+.legenda-cancelado, .consulta-cancelado { --cor-consulta: #868e96; }
+
+.calendario {
+  min-width: 0; margin-top: 8px;
+  --fc-border-color: var(--borda);
+  --fc-page-bg-color: var(--cartao);
+  --fc-neutral-bg-color: var(--fundo);
+  --fc-today-bg-color: rgba(15, 118, 110, .08);
+  --fc-button-bg-color: var(--primaria);
+  --fc-button-border-color: var(--primaria);
+  --fc-button-text-color: var(--primaria-texto);
+  --fc-button-hover-bg-color: #0b5f59;
+  --fc-button-hover-border-color: #0b5f59;
+  --fc-button-active-bg-color: #0b5f59;
+  --fc-button-active-border-color: #0b5f59;
+}
+.calendario .fc { font-size: 13px; }
+.calendario .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; }
+.calendario .fc .fc-toolbar-title { font-size: 16px; }
+.calendario .fc .fc-button-primary:not(:disabled):hover,
+.calendario .fc .fc-button-primary:not(:disabled).fc-button-active { color: #fff; }
+.calendario .fc-event { cursor: pointer; border: none; background: var(--cor-consulta); color: #fff; }
+.calendario .fc-event .fc-event-main { color: #fff; }
+.calendario .fc-event.consulta-faltou { opacity: .75; }
+.calendario .fc-event.consulta-cancelado { opacity: .6; text-decoration: line-through; }
+.calendario .fc-timegrid-slot { height: 2.2em; }
+
+/* Comprovante de agendamento */
+.comprovante h3 { margin: 0 0 12px; font-size: 15px; }
+.comprovante-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 12px; }
+.codigo-checkin { font-family: ui-monospace, Consolas, monospace; font-size: 24px; letter-spacing: .16em; }
+.comprovante + .acoes { margin-top: 12px; }
+
+/* "Imprimir" no comprovante: só ele vai para o papel. */
+@media print {
+  .pagina:has(.comprovante) > :not(.modal-fundo) { display: none !important; }
+  .pagina:has(.comprovante) { padding: 0; }
+  .pagina:has(.comprovante) .modal-fundo { position: static; display: block; background: none; padding: 0; }
+  .pagina:has(.comprovante) .modal { max-height: none; overflow: visible; border: none; margin: 0 auto; }
+  .pagina:has(.comprovante) .modal-topo,
+  .pagina:has(.comprovante) .nao-imprimir { display: none; }
+  body:has(.comprovante) { background: #fff; color: #000; }
+  body:has(.comprovante) .modal { background: #fff; }
+  body:has(.comprovante) .dados-linha dt,
+  body:has(.comprovante) .linha-secundaria { color: #333; }
+}

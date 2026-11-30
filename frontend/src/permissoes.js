@@ -36,6 +36,11 @@ export const podeCancelarTriagem = (perfil) => podeVerTriagens(perfil);
 // A recepção acompanha a fila, mas não vê sintomas nem sinais vitais.
 export const podeVerDadosDaTriagem = (perfil) => perfil === 'ENFERMEIRO' || perfil === 'MEDICO';
 
+// Agenda (triage-service): a recepção marca, cancela e faz o check-in; o médico vê as dele e conclui.
+export const podeVerAgenda = (perfil) => perfil === 'RECEPCIONISTA' || perfil === 'MEDICO';
+export const podeAgendar = (perfil) => perfil === 'RECEPCIONISTA';
+export const podeConcluirConsulta = (perfil) => perfil === 'MEDICO';
+
 // Leitos (monitoring-service): todos veem a ocupação; o administrador cuida da estrutura (cadastrar/remover leitos),
 // médico e enfermagem internam e dão alta, a enfermagem confirma a higienização.
 export const podeVerLeitos = () => true;

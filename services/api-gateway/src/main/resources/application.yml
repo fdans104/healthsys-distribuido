@@ -14,7 +14,7 @@ spring:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/v1/auth/**,/api/v1/usuarios/**
+            - Path=/api/v1/auth/**,/api/v1/usuarios/**,/api/v1/profissionais,/api/v1/profissionais/**
           filters:
             - name: CircuitBreaker
               args:
@@ -41,7 +41,7 @@ spring:
         - id: triage-service
           uri: ${TRIAGE_SERVICE_URL:http://localhost:8084}
           predicates:
-            - Path=/api/v1/triagens,/api/v1/triagens/**
+            - Path=/api/v1/triagens,/api/v1/triagens/**,/api/v1/agenda/**
           filters:
             - name: CircuitBreaker
               args:

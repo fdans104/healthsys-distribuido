@@ -1,5 +1,6 @@
--- Schema do patient-service (executado a cada inicialização; todos os comandos são idempotentes).
--- Em um banco novo, o infra/db/postgres-patient-init/init.sql já cria as tabelas completas e nada aqui muda.
+-- V1 do patient-service (Flyway): esquema inicial.
+-- Os comandos são idempotentes (IF NOT EXISTS) para que esta migração também rode, sem erro,
+-- em bancos criados antes da adoção do Flyway (baseline-version 0, ver application.yml).
 CREATE TABLE IF NOT EXISTS pacientes (
     id_paciente SERIAL PRIMARY KEY,
     nome VARCHAR(150) NOT NULL,

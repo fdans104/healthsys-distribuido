@@ -52,8 +52,8 @@ services:
     ports:
       - "5432:5432"
     volumes:
+      # As tabelas são criadas pelo Flyway do auth-service (db/migration), não por script de init.
       - postgres_auth_data:/var/lib/postgresql/data
-      - ./infra/db/postgres-auth-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth_user -d healthsys_auth"]
       interval: 5s
@@ -74,8 +74,8 @@ services:
     ports:
       - "5433:5432"
     volumes:
+      # As tabelas são criadas pelo Flyway do patient-service (db/migration), não por script de init.
       - postgres_patient_data:/var/lib/postgresql/data
-      - ./infra/db/postgres-patient-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U patient_user -d healthsys_patients"]
       interval: 5s
@@ -198,6 +198,18 @@ services:
     networks:
       - healthsys-net
 
+  # Servidor de e-mail de desenvolvimento: recebe os e-mails do sistema (confirmação de conta e
+  # recuperação de senha) sem enviar nada para fora. Caixa de entrada: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34
+    container_name: healthsys-mailpit
+    restart: always
+    ports:
+      - "8025:8025"   # tela web e API
+      - "1025:1025"   # SMTP
+    networks:
+      - healthsys-net
+
   # Ponto único de entrada da API: roteia, valida o JWT e aplica circuit breaker.
   api-gateway:
     build: ./services/api-gateway
@@ -229,11 +241,18 @@ services:
     restart: always
     environment:
       <<: [*auth-db-env, *jwt-env]
+      # E-mails de confirmação de conta e de recuperação de senha (caem no Mailpit).
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      # Endereço do site usado nos links enviados por e-mail.
+      APP_URL: http://localhost:3000
     ports:
       - "8081:8081"
     depends_on:
       postgres-auth:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     networks:
       - healthsys-net
 

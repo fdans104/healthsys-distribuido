@@ -41,6 +41,16 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Migrações versionadas do banco (Flyway): cada serviço é dono do seu esquema -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+        </dependency>
+
         <!-- Validação dos dados de entrada -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

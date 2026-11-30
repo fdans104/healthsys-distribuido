@@ -10,9 +10,19 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:healthsys_auth}
     username: ${DB_USER:auth_user}
     password: ${DB_PASSWORD:auth_pass}
+  # Esquema do banco versionado pelo Flyway (src/main/resources/db/migration/V<n>__descricao.sql).
+  # baseline-version 0: num banco criado antes do Flyway, o V1 (idempotente) roda mesmo assim.
+  sql:
+    init:
+      mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
   jpa:
     hibernate:
-      # O schema é criado pelo init.sql; o Hibernate só confere se a entidade bate com a tabela.
+      # O esquema é criado pelo Flyway; o Hibernate só confere se as entidades batem com as tabelas.
       ddl-auto: validate
     open-in-view: false
 

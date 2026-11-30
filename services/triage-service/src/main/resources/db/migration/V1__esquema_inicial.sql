@@ -1,4 +1,5 @@
--- Schema do triage-service (executado a cada inicialização; todos os comandos são idempotentes).
+-- V1 do triage-service (Flyway): esquema inicial. Comandos idempotentes (IF NOT EXISTS) para rodar
+-- também em bancos criados antes da adoção do Flyway (baseline-version 0, ver application.yml).
 -- RNF09: este banco pertence só ao triage-service. O paciente é guardado pelo id e pelo nome
 -- informados pelo patient-service, sem chave estrangeira entre bancos de serviços diferentes.
 CREATE TABLE IF NOT EXISTS triagens (

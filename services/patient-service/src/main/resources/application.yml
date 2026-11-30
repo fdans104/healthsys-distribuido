@@ -8,11 +8,16 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:healthsys_patients}
     username: ${DB_USER:patient_user}
     password: ${DB_PASSWORD:patient_pass}
+  # Esquema do banco versionado pelo Flyway (src/main/resources/db/migration/V<n>__descricao.sql).
+  # baseline-version 0: num banco criado antes do Flyway, o V1 (idempotente) roda mesmo assim.
   sql:
     init:
-      # Executa o schema.sql (idempotente) a cada inicialização: o serviço é dono da sua tabela
-      # e consegue atualizar bancos criados antes desta versão sem "docker compose down -v".
-      mode: always
+      mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
   jpa:
     hibernate:
       ddl-auto: none

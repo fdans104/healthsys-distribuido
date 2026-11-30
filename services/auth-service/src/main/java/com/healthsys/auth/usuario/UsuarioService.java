@@ -1,5 +1,6 @@
 package com.healthsys.auth.usuario;
 
+import com.healthsys.auth.conta.ContaService;
 import com.healthsys.auth.exception.EmailJaCadastradoException;
 import com.healthsys.auth.exception.RecursoNaoEncontradoException;
 import com.healthsys.auth.usuario.dto.UsuarioCreateRequest;
@@ -18,10 +19,12 @@ public class UsuarioService {
 
     private final UsuarioRepository repository;
     private final PasswordEncoder passwordEncoder;
+    private final ContaService conta;
 
-    public UsuarioService(UsuarioRepository repository, PasswordEncoder passwordEncoder) {
+    public UsuarioService(UsuarioRepository repository, PasswordEncoder passwordEncoder, ContaService conta) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
+        this.conta = conta;
     }
 
     @Transactional
@@ -36,7 +39,10 @@ public class UsuarioService {
                 email,
                 passwordEncoder.encode(req.senha())
         );
-        return UsuarioResponse.de(repository.save(usuario));
+        Usuario salvo = repository.save(usuario);
+        // A conta nasce pendente: a pessoa recebe um link e só entra depois de confirmar o e-mail.
+        conta.enviarConfirmacao(salvo);
+        return UsuarioResponse.de(salvo);
     }
 
     @Transactional(readOnly = true)
@@ -59,11 +65,18 @@ public class UsuarioService {
             throw new EmailJaCadastradoException(email);
         }
 
+        boolean trocouEmail = !email.equals(usuario.getEmail());
+
         usuario.setNome(req.nome().trim());
         usuario.setEmail(email);
         usuario.setPerfil(req.perfil());
         if (req.senha() != null) {
             usuario.setSenhaHash(passwordEncoder.encode(req.senha()));
+        }
+        if (trocouEmail) {
+            // E-mail novo precisa ser confirmado de novo, como no cadastro.
+            usuario.setEmailVerificado(false);
+            conta.enviarConfirmacao(usuario);
         }
         // Sem chamar save(): a entidade está "gerenciada" pelo JPA dentro da
         // transação, e as alterações são gravadas automaticamente no commit.

@@ -1,14 +1,17 @@
 package com.healthsys.auth.usuario;
 
+import com.healthsys.auth.conta.ContaService;
 import com.healthsys.auth.exception.EmailJaCadastradoException;
 import com.healthsys.auth.exception.RecursoNaoEncontradoException;
 import com.healthsys.auth.usuario.dto.UsuarioCreateRequest;
 import com.healthsys.auth.usuario.dto.UsuarioResponse;
+import com.healthsys.auth.usuario.dto.UsuarioUpdateRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -24,13 +27,15 @@ class UsuarioServiceTest {
 
     private UsuarioRepository repository;
     private PasswordEncoder encoder;
+    private ContaService conta;
     private UsuarioService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(UsuarioRepository.class);
         encoder = new BCryptPasswordEncoder();
-        service = new UsuarioService(repository, encoder);
+        conta = mock(ContaService.class);
+        service = new UsuarioService(repository, encoder, conta);
         when(repository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -49,6 +54,36 @@ class UsuarioServiceTest {
         assertThat(salvo.getSenhaHash()).isNotEqualTo("senhaForte123");
         assertThat(encoder.matches("senhaForte123", salvo.getSenhaHash())).isTrue();
         assertThat(resp.perfil()).isEqualTo(Perfil.MEDICO);
+        // Conta nova nasce pendente e recebe o link de confirmação.
+        assertThat(salvo.isEmailVerificado()).isFalse();
+        assertThat(resp.emailVerificado()).isFalse();
+        verify(conta).enviarConfirmacao(salvo);
+    }
+
+    @Test
+    void trocarEmailExigeNovaConfirmacao() {
+        Usuario ana = new Usuario("Ana", Perfil.MEDICO, "ana@hospital.com", encoder.encode("senhaForte123"));
+        ReflectionTestUtils.setField(ana, "id", 5);
+        ana.setEmailVerificado(true);
+        when(repository.findById(5)).thenReturn(Optional.of(ana));
+
+        service.atualizar(5, new UsuarioUpdateRequest("Ana", "ana.souza@hospital.com", null, Perfil.MEDICO));
+
+        assertThat(ana.isEmailVerificado()).isFalse();
+        verify(conta).enviarConfirmacao(ana);
+    }
+
+    @Test
+    void atualizarSemTrocarEmailMantemConfirmacao() {
+        Usuario ana = new Usuario("Ana", Perfil.MEDICO, "ana@hospital.com", encoder.encode("senhaForte123"));
+        ReflectionTestUtils.setField(ana, "id", 5);
+        ana.setEmailVerificado(true);
+        when(repository.findById(5)).thenReturn(Optional.of(ana));
+
+        service.atualizar(5, new UsuarioUpdateRequest("Ana Souza", "ana@hospital.com", null, Perfil.MEDICO));
+
+        assertThat(ana.isEmailVerificado()).isTrue();
+        verify(conta, never()).enviarConfirmacao(any());
     }
 
     @Test

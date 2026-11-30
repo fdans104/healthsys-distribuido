@@ -34,6 +34,19 @@ public class GlobalExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    /** Senha certa, e-mail ainda não confirmado. O "codigo" deixa a tela oferecer o reenvio do link. */
+    @ExceptionHandler(EmailNaoVerificadoException.class)
+    public ProblemDetail emailNaoVerificado(EmailNaoVerificadoException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        pd.setProperty("codigo", "EMAIL_NAO_VERIFICADO");
+        return pd;
+    }
+
+    @ExceptionHandler(TokenInvalidoException.class)
+    public ProblemDetail tokenInvalido(TokenInvalidoException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
     @ExceptionHandler(OperacaoNaoPermitidaException.class)
     public ProblemDetail operacaoNaoPermitida(OperacaoNaoPermitidaException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

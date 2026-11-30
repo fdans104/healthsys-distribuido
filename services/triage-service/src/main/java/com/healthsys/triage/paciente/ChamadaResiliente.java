@@ -22,18 +22,24 @@ public final class ChamadaResiliente {
     }
 
     public static <T> T executar(CircuitBreaker circuito, Retry novaTentativa, Supplier<T> chamada) {
+        return executar(circuito, novaTentativa, chamada,
+                "O serviço de pacientes está fora do ar e a proteção (circuit breaker) foi ativada. "
+                        + "Tente novamente em alguns segundos.",
+                "Não foi possível confirmar o paciente: o serviço de pacientes não respondeu. Tente novamente em instantes.");
+    }
+
+    /** A mesma proteção para outro serviço, com as mensagens de indisponibilidade dele. */
+    public static <T> T executar(CircuitBreaker circuito, Retry novaTentativa, Supplier<T> chamada,
+                                 String circuitoAberto, String semResposta) {
         Supplier<T> protegida = CircuitBreaker.decorateSupplier(circuito, Retry.decorateSupplier(novaTentativa, chamada));
         try {
             return protegida.get();
         } catch (RecursoNaoEncontradoException e) {
             throw e;
         } catch (CallNotPermittedException e) {
-            throw new ServicoIndisponivelException(
-                    "O serviço de pacientes está fora do ar e a proteção (circuit breaker) foi ativada. "
-                            + "Tente novamente em alguns segundos.");
+            throw new ServicoIndisponivelException(circuitoAberto);
         } catch (RuntimeException e) {
-            throw new ServicoIndisponivelException(
-                    "Não foi possível confirmar o paciente: o serviço de pacientes não respondeu. Tente novamente em instantes.");
+            throw new ServicoIndisponivelException(semResposta);
         }
     }
 }

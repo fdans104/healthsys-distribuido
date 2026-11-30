@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { definirAoSessaoExpirar, sessao } from './api.js';
 import { ROTULO_PERFIL } from './formatos.js';
-import { podeGerenciarUsuarios, podeVerLeitos, podeVerTriagens, recebeNotificacoes } from './permissoes.js';
+import {
+  podeGerenciarUsuarios, podeVerAgenda, podeVerLeitos, podeVerTriagens, recebeNotificacoes,
+} from './permissoes.js';
 import ContaPorLink, { ROTAS_DA_CONTA } from './components/ContaPorLink.jsx';
 import Login from './components/Login.jsx';
 import Notificacoes from './components/Notificacoes.jsx';
@@ -11,12 +13,16 @@ import PacientesPagina from './paginas/PacientesPagina.jsx';
 import TriagemPagina from './paginas/TriagemPagina.jsx';
 import UsuariosPagina from './paginas/UsuariosPagina.jsx';
 
+// O calendário é a parte mais pesada da tela: só é baixado por quem abre a agenda.
+const AgendaPagina = lazy(() => import('./paginas/AgendaPagina.jsx'));
+
 /** Seções do menu. Cada perfil vê só as suas (ver permissoes.js). */
 function secoesDoPerfil(perfil) {
   return [
     { id: 'inicio', rotulo: 'Início' },
     { id: 'pacientes', rotulo: 'Pacientes' },
     podeVerTriagens(perfil) && { id: 'triagem', rotulo: 'Triagem' },
+    podeVerAgenda(perfil) && { id: 'agenda', rotulo: 'Agenda' },
     podeVerLeitos(perfil) && { id: 'leitos', rotulo: 'Leitos' },
     podeGerenciarUsuarios(perfil) && { id: 'usuarios', rotulo: 'Usuários' },
   ].filter(Boolean);
@@ -99,6 +105,11 @@ export default function App() {
       {abaAtual === 'inicio' && <InicioPagina usuarioLogado={usuario} irPara={setAba} />}
       {abaAtual === 'pacientes' && <PacientesPagina usuarioLogado={usuario} />}
       {abaAtual === 'triagem' && <TriagemPagina usuarioLogado={usuario} />}
+      {abaAtual === 'agenda' && (
+        <Suspense fallback={<p className="vazio">Carregando a agenda…</p>}>
+          <AgendaPagina usuarioLogado={usuario} />
+        </Suspense>
+      )}
       {abaAtual === 'leitos' && <LeitosPagina usuarioLogado={usuario} />}
       {abaAtual === 'usuarios' && <UsuariosPagina usuarioLogado={usuario} />}
     </div>

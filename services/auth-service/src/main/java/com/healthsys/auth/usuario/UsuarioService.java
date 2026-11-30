@@ -3,6 +3,7 @@ package com.healthsys.auth.usuario;
 import com.healthsys.auth.conta.ContaService;
 import com.healthsys.auth.exception.EmailJaCadastradoException;
 import com.healthsys.auth.exception.RecursoNaoEncontradoException;
+import com.healthsys.auth.exception.RegistroJaCadastradoException;
 import com.healthsys.auth.usuario.dto.UsuarioCreateRequest;
 import com.healthsys.auth.usuario.dto.UsuarioResponse;
 import com.healthsys.auth.usuario.dto.UsuarioUpdateRequest;
@@ -33,12 +34,20 @@ public class UsuarioService {
         if (repository.existsByEmail(email)) {
             throw new EmailJaCadastradoException(email);
         }
+        DadosProfissionais profissional = DadosProfissionais.para(
+                req.perfil(), req.registroProfissional(), req.ufRegistro(), req.especialidade());
+        if (profissional.registro() != null && repository.existsByPerfilAndUfRegistroAndRegistroProfissional(
+                req.perfil(), profissional.uf(), profissional.registro())) {
+            throw new RegistroJaCadastradoException(req.perfil().conselho(), profissional.registro(), profissional.uf());
+        }
         Usuario usuario = new Usuario(
                 req.nome().trim(),
                 req.perfil(),
                 email,
                 passwordEncoder.encode(req.senha())
         );
+        usuario.definirDadosProfissionais(profissional);
+        usuario.setTelefone(textoOuNulo(req.telefone()));
         Usuario salvo = repository.save(usuario);
         // A conta nasce pendente: a pessoa recebe um link e só entra depois de confirmar o e-mail.
         conta.enviarConfirmacao(salvo);
@@ -65,11 +74,20 @@ public class UsuarioService {
             throw new EmailJaCadastradoException(email);
         }
 
+        DadosProfissionais profissional = DadosProfissionais.para(
+                req.perfil(), req.registroProfissional(), req.ufRegistro(), req.especialidade());
+        if (profissional.registro() != null && repository.existsByPerfilAndUfRegistroAndRegistroProfissionalAndIdNot(
+                req.perfil(), profissional.uf(), profissional.registro(), id)) {
+            throw new RegistroJaCadastradoException(req.perfil().conselho(), profissional.registro(), profissional.uf());
+        }
+
         boolean trocouEmail = !email.equals(usuario.getEmail());
 
         usuario.setNome(req.nome().trim());
         usuario.setEmail(email);
         usuario.setPerfil(req.perfil());
+        usuario.definirDadosProfissionais(profissional);
+        usuario.setTelefone(textoOuNulo(req.telefone()));
         if (req.senha() != null) {
             usuario.setSenhaHash(passwordEncoder.encode(req.senha()));
         }
@@ -83,6 +101,14 @@ public class UsuarioService {
         return UsuarioResponse.de(usuario);
     }
 
+    /** Desativa (ou reativa) a conta, preservando quem assinou os registros antigos. */
+    @Transactional
+    public UsuarioResponse definirAtivo(Integer id, boolean ativo) {
+        Usuario usuario = buscarEntidade(id);
+        usuario.setAtivo(ativo);
+        return UsuarioResponse.de(usuario);
+    }
+
     @Transactional
     public void remover(Integer id) {
         repository.delete(buscarEntidade(id));
@@ -91,6 +117,10 @@ public class UsuarioService {
     private Usuario buscarEntidade(Integer id) {
         return repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário " + id + " não encontrado"));
+    }
+
+    private static String textoOuNulo(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
     }
 
     private static String normalizarEmail(String email) {

@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { usuariosApi } from '../api.js';
+import { CONSELHO, ESPECIALIDADES, UFS, formatarTelefone } from '../formatos.js';
+import Campo from './Campo.jsx';
 
 const PERFIS = [
   { valor: 'RECEPCIONISTA', rotulo: 'Recepcionista' },
@@ -16,13 +18,19 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
     email: usuario?.email ?? '',
     senha: '',
     perfil: usuario?.perfil ?? 'MEDICO',
+    registroProfissional: usuario?.registroProfissional ?? '',
+    ufRegistro: usuario?.ufRegistro ?? '',
+    especialidade: usuario?.especialidade ?? '',
+    telefone: usuario?.telefone ?? '',
   });
+  const conselho = CONSELHO[campos.perfil]; // indefinido para quem não é profissional de saúde
   const [errosCampo, setErrosCampo] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [enviando, setEnviando] = useState(false);
 
   function alterar(e) {
-    setCampos({ ...campos, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setCampos({ ...campos, [name]: name === 'telefone' ? formatarTelefone(value) : value });
   }
 
   async function enviar(e) {
@@ -74,6 +82,35 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
         </select>
       </Campo>
 
+      {conselho && (
+        <>
+          <div className="campo-duplo campo-registro">
+            <Campo rotulo={`Número do ${conselho}`} erro={errosCampo.registroProfissional}>
+              <input name="registroProfissional" value={campos.registroProfissional} onChange={alterar}
+                     placeholder="12345" maxLength={30} />
+            </Campo>
+            <Campo rotulo="UF" erro={errosCampo.ufRegistro}>
+              <select name="ufRegistro" value={campos.ufRegistro} onChange={alterar}>
+                <option value="">—</option>
+                {UFS.map((uf) => <option key={uf} value={uf}>{uf}</option>)}
+              </select>
+            </Campo>
+          </div>
+          <Campo rotulo={campos.perfil === 'MEDICO' ? 'Especialidade' : 'Especialidade (opcional)'}
+                 erro={errosCampo.especialidade}>
+            <input name="especialidade" value={campos.especialidade} onChange={alterar} list="especialidades"
+                   placeholder="Cardiologia" maxLength={80} />
+          </Campo>
+          <datalist id="especialidades">
+            {ESPECIALIDADES.map((e) => <option key={e} value={e} />)}
+          </datalist>
+        </>
+      )}
+
+      <Campo rotulo="Telefone (opcional)" erro={errosCampo.telefone}>
+        <input name="telefone" type="tel" value={campos.telefone} onChange={alterar} placeholder="(85) 98888-0000" />
+      </Campo>
+
       {erroGeral && <p className="erro-geral">{erroGeral}</p>}
 
       <div className="acoes">
@@ -87,15 +124,5 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
         )}
       </div>
     </form>
-  );
-}
-
-function Campo({ rotulo, erro, children }) {
-  return (
-    <label className={`campo ${erro ? 'campo-com-erro' : ''}`}>
-      <span>{rotulo}</span>
-      {children}
-      {erro && <small>{erro}</small>}
-    </label>
   );
 }

@@ -299,7 +299,7 @@ services:
     networks:
       - healthsys-net
 
-  # Teletriagem e classificação de risco, com banco próprio.
+  # Atendimento: triagem, classificação de risco e agenda de consultas, com banco próprio.
   triage-service:
     build: ./services/triage-service
     container_name: healthsys-triage-service
@@ -307,11 +307,14 @@ services:
     environment:
       <<: [*triage-db-env, *jwt-env, *kafka-env]
       PATIENT_SERVICE_URL: http://patient-service:8082
+      AUTH_SERVICE_URL: http://auth-service:8081
     ports:
       - "8084:8084"
     depends_on:
       postgres-triage:
         condition: service_healthy
+      auth-service:
+        condition: service_started
       patient-service:
         condition: service_started
       kafka:

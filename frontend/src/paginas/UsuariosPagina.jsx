@@ -53,8 +53,24 @@ export default function UsuariosPagina({ usuarioLogado }) {
     }
   }
 
+  async function aoDefinirAtivo(usuario, ativo) {
+    if (!ativo && !window.confirm(`Desativar ${usuario.nome}? A pessoa não conseguirá mais entrar no sistema.`)) return;
+    try {
+      const salvo = await usuariosApi.definirAtivo(usuario.id, ativo);
+      if (emEdicao?.id === usuario.id) setEmEdicao(salvo);
+      mostrarAviso(`${usuario.nome} foi ${ativo ? 'reativado' : 'desativado'}.`);
+      await carregar();
+    } catch (e) {
+      setErro(e.message);
+    }
+  }
+
   async function aoExcluir(usuario) {
-    if (!window.confirm(`Excluir o usuário ${usuario.nome}?`)) return;
+    const profissional = usuario.perfil === 'MEDICO' || usuario.perfil === 'ENFERMEIRO';
+    const pergunta = profissional
+      ? `Excluir o usuário ${usuario.nome}? Se essa pessoa já atendeu pacientes, prefira "Desativar".`
+      : `Excluir o usuário ${usuario.nome}?`;
+    if (!window.confirm(pergunta)) return;
     try {
       await usuariosApi.remover(usuario.id);
       if (emEdicao?.id === usuario.id) setEmEdicao(null);
@@ -65,11 +81,12 @@ export default function UsuariosPagina({ usuarioLogado }) {
     }
   }
 
-  // Filtro na própria tela: por nome ou e-mail e por perfil.
+  // Filtro na própria tela: por nome, e-mail, registro ou especialidade, e por perfil.
   const termo = busca.trim().toLowerCase();
   const visiveis = usuarios.filter((u) =>
     (!perfilFiltro || u.perfil === perfilFiltro)
-    && (!termo || u.nome.toLowerCase().includes(termo) || u.email.toLowerCase().includes(termo)));
+    && (!termo || [u.nome, u.email, u.registroProfissional, u.especialidade]
+      .some((v) => v?.toLowerCase().includes(termo))));
 
   return (
     <>
@@ -92,7 +109,7 @@ export default function UsuariosPagina({ usuarioLogado }) {
           </div>
           <div className="filtros-linha">
             <input className="busca" type="search" value={busca} onChange={(e) => setBusca(e.target.value)}
-                   placeholder="Buscar por nome ou e-mail" aria-label="Buscar usuários" />
+                   placeholder="Buscar por nome, e-mail, CRM/COREN ou especialidade" aria-label="Buscar usuários" />
             <select className="busca" value={perfilFiltro} onChange={(e) => setPerfilFiltro(e.target.value)}
                     aria-label="Filtrar por perfil">
               <option value="">Todos os perfis</option>
@@ -106,6 +123,7 @@ export default function UsuariosPagina({ usuarioLogado }) {
             onEditar={setEmEdicao}
             onExcluir={aoExcluir}
             onReenviar={aoReenviar}
+            onDefinirAtivo={aoDefinirAtivo}
           />
         </section>
       </main>

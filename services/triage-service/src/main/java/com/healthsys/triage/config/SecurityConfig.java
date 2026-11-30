@@ -17,6 +17,12 @@ import org.springframework.security.web.SecurityFilterChain;
  * - Avaliar (sintomas, sinais vitais e classificação de risco): ENFERMEIRO.
  * - Mudar o status: RECEPCIONISTA, ENFERMEIRO e MEDICO; o TriagemService decide quem pode cada mudança.
  * - Consultar a fila: RECEPCIONISTA, ENFERMEIRO e MEDICO. O administrador não acessa dados clínicos.
+ *
+ * Agenda:
+ * - Marcar, cancelar e fazer check-in: RECEPCIONISTA.
+ * - Ver o calendário: RECEPCIONISTA e MEDICO (o AgendaService mostra ao médico só as dele).
+ * - Concluir a consulta: MEDICO.
+ * - Relatório de comparecimento (sem nomes de pacientes): ADMIN e MEDICO.
  */
 @Configuration
 @EnableWebSecurity
@@ -37,6 +43,14 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/triagens", "/api/v1/triagens/*").hasAnyRole("RECEPCIONISTA", "ENFERMEIRO", "MEDICO")
                         // Qualquer outra rota de triagem não prevista acima fica bloqueada.
                         .requestMatchers("/api/v1/triagens", "/api/v1/triagens/**").denyAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/agenda/consultas").hasRole("RECEPCIONISTA")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/agenda/consultas").hasAnyRole("RECEPCIONISTA", "MEDICO")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/agenda/consultas/checkin",
+                                "/api/v1/agenda/consultas/*/cancelar").hasRole("RECEPCIONISTA")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/agenda/consultas/*/concluir").hasRole("MEDICO")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/agenda/relatorios/comparecimento",
+                                "/api/v1/agenda/relatorios/comparecimento.csv").hasAnyRole("ADMIN", "MEDICO")
+                        .requestMatchers("/api/v1/agenda/**").denyAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(conversorPerfil()))

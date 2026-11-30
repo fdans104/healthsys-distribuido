@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { leitosApi, monitoramentoApi, pacientesApi, triagemApi, usuariosApi } from '../api.js';
-import { ROTULO_PERFIL } from '../formatos.js';
-import { podeGerenciarUsuarios, podeMonitorar, podeVerTriagens } from '../permissoes.js';
+import { agendaApi, leitosApi, monitoramentoApi, pacientesApi, triagemApi, usuariosApi } from '../api.js';
+import { ROTULO_PERFIL, hojeIso } from '../formatos.js';
+import { podeGerenciarUsuarios, podeMonitorar, podeVerAgenda, podeVerTriagens } from '../permissoes.js';
 
 // O que cada perfil faz no sistema, como num hospital.
 const PAPEIS = {
   ADMIN: [
-    'Cadastra e gerencia os usuários do sistema.',
+    'Cadastra os usuários e os profissionais de saúde (CRM/COREN e especialidade).',
     'Cadastra os leitos do hospital e acompanha a ocupação.',
     'Consulta os dados cadastrais dos pacientes.',
     'Não acessa dados clínicos (prontuário e triagem).',
@@ -14,6 +14,7 @@ const PAPEIS = {
   RECEPCIONISTA: [
     'Cadastra e atualiza os dados dos pacientes.',
     'Abre a triagem quando o paciente chega ao pronto-atendimento.',
+    'Marca consultas, entrega o comprovante com QR e faz o check-in.',
     'Acompanha a fila e a ocupação dos leitos, sem ver os dados clínicos.',
   ],
   ENFERMEIRO: [
@@ -24,6 +25,7 @@ const PAPEIS = {
   ],
   MEDICO: [
     'Chama o paciente da fila, atende e finaliza a triagem.',
+    'Acompanha a própria agenda, é avisado quando o paciente chega e conclui a consulta.',
     'Registra consultas e atendimentos, solicita exames e prescreve medicamentos.',
     'Registra alergias e consulta todo o histórico clínico.',
     'Acompanha os monitores dos leitos e é avisado quando um paciente piora.',
@@ -43,13 +45,16 @@ export default function InicioPagina({ usuarioLogado, irPara }) {
       podeGerenciarUsuarios(perfil) ? usuariosApi.listar() : Promise.resolve(null),
       leitosApi.ocupacao(),
       podeMonitorar(perfil) ? monitoramentoApi.alertas(true) : Promise.resolve(null),
+      podeVerAgenda(perfil)
+        ? agendaApi.consultas({ inicio: `${hojeIso()}T00:00:00`, fim: `${hojeIso()}T23:59:59` })
+        : Promise.resolve(null),
     ]).then((resultados) => {
       if (!ativo) return;
-      const [pacientes, triagens, usuarios, ocupacao, alertas] = resultados.map(
+      const [pacientes, triagens, usuarios, ocupacao, alertas, consultas] = resultados.map(
         (r) => (r.status === 'fulfilled' ? r.value : null));
       setDados({
         carregando: false,
-        pacientes, triagens, usuarios, ocupacao, alertas,
+        pacientes, triagens, usuarios, ocupacao, alertas, consultas,
         falhou: resultados.some((r) => r.status === 'rejected'),
       });
     });
@@ -92,7 +97,14 @@ function contar(lista, filtro) {
 
 function montarCartoes(perfil, dados) {
   const lista = montarCartoesDoPerfil(perfil, dados);
-  const { ocupacao, alertas } = dados;
+  const { ocupacao, alertas, consultas } = dados;
+  if (consultas) {
+    const validas = consultas.filter((c) => c.status !== 'CANCELADO');
+    const presentes = validas.filter((c) => c.status === 'PRESENTE').length;
+    lista.push({ titulo: 'Consultas de hoje', valor: validas.length, ir: 'agenda',
+      detalhe: presentes ? `${presentes} paciente(s) aguardando` : 'Agenda do dia',
+      destaque: perfil === 'MEDICO' && presentes ? 'alerta' : null });
+  }
   if (ocupacao) {
     const ocupados = ocupacao.reduce((t, o) => t + o.ocupados, 0);
     const total = ocupacao.reduce((t, o) => t + o.total, 0);

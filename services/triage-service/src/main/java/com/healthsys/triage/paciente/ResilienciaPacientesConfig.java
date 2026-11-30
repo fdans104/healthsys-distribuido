@@ -16,7 +16,8 @@ import org.springframework.web.client.ResourceAccessException;
 import java.time.Duration;
 
 /**
- * Configuração do circuit breaker e das novas tentativas para o patient-service.
+ * Configuração do circuit breaker e das novas tentativas para o patient-service e, com as mesmas regras,
+ * para o auth-service (consulta do médico na agenda). Cada um tem o seu circuito.
  * Os registros vêm do Resilience4j, que já publica o estado no Prometheus
  * (métrica resilience4j_circuitbreaker_state, painel no Grafana).
  */
@@ -33,6 +34,16 @@ public class ResilienciaPacientesConfig {
     @Bean
     public Retry novaTentativaPacientes(RetryRegistry registro) {
         return registro.retry(NOME, configuracaoNovaTentativa(Duration.ofMillis(300)));
+    }
+
+    @Bean
+    public CircuitBreaker circuitoProfissionais(CircuitBreakerRegistry registro) {
+        return registro.circuitBreaker("profissionais", configuracaoCircuito(Duration.ofSeconds(10)));
+    }
+
+    @Bean
+    public Retry novaTentativaProfissionais(RetryRegistry registro) {
+        return registro.retry("profissionais", configuracaoNovaTentativa(Duration.ofMillis(300)));
     }
 
     /** esperaAberto: quanto tempo o circuito fica aberto antes de testar de novo (10 s; nos testes, menos). */

@@ -29,7 +29,11 @@ public class Leito {
     @Column(name = "id_leito")
     private Integer id;
 
-    @Column(nullable = false, unique = true, length = 20)
+    @Column(name = "id_unidade", nullable = false, updatable = false)
+    private Integer unidadeId;
+
+    /** Único dentro da unidade. */
+    @Column(nullable = false, length = 20)
     private String codigo;
 
     @Enumerated(EnumType.STRING)
@@ -67,6 +71,7 @@ public class Leito {
     }
 
     public Leito(String codigo, Setor setor, Profissional quem, LocalDateTime agora) {
+        this.unidadeId = quem == null ? Profissional.UNIDADE_PADRAO : quem.unidadeId();
         this.codigo = codigo;
         this.setor = setor;
         this.status = StatusLeito.LIVRE;
@@ -112,4 +117,5 @@ public class Leito {
     public LocalDateTime getAtualizadoEm() { return atualizadoEm; }
     public String getAtualizadoPorNome() { return atualizadoPorNome; }
     public Long getVersao() { return versao; }
+    public Integer getUnidadeId() { return unidadeId; }
 }

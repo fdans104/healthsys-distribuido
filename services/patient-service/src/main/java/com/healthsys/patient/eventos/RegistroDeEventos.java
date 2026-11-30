@@ -15,7 +15,7 @@ import java.util.UUID;
 /**
  * Monta o evento (JSON) e grava na caixa de saída, dentro da transação de quem chamou.
  * Formato igual em todos os serviços:
- * { eventoId, tipo, origem, ocorridoEm, pacienteId, pacienteNome, autor { id, nome, perfil }, dados { ... } }
+ * { eventoId, tipo, origem, ocorridoEm, pacienteId, pacienteNome, unidadeId, autor { id, nome, perfil }, dados { ... } }
  */
 @Component
 public class RegistroDeEventos {
@@ -50,6 +50,9 @@ public class RegistroDeEventos {
         evento.put("ocorridoEm", agora.toString());
         evento.put("pacienteId", pacienteId);
         evento.put("pacienteNome", pacienteNome);
+        // Unidade do fato: a informada nos dados (eventos do sistema) ou, senão, a de quem fez.
+        Object unidade = dados == null ? null : dados.get("unidadeId");
+        evento.put("unidadeId", unidade != null ? unidade : autor == null ? null : autor.unidadeId());
         if (autor != null) {
             Map<String, Object> quem = new LinkedHashMap<>();
             quem.put("id", autor.id());

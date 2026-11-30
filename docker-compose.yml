@@ -259,7 +259,8 @@ services:
 
   patient-service:
     build: ./services/patient-service
-    container_name: healthsys-patient-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale patient-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
       <<: [*patient-db-env, *jwt-env, *kafka-env]
@@ -267,8 +268,6 @@ services:
       REDIS_HOST: redis
       # Foto e anexos dos pacientes (ficam no volume abaixo e sobrevivem a reinícios).
       APP_ARQUIVOS_DIR: /dados/arquivos
-    ports:
-      - "8082:8082"
     volumes:
       - patient-arquivos:/dados/arquivos
     depends_on:
@@ -284,14 +283,13 @@ services:
   # Prontuário eletrônico (consultas, exames, medicamentos) no MongoDB (RNF09).
   record-service:
     build: ./services/record-service
-    container_name: healthsys-record-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale record-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
       <<: [*jwt-env, *kafka-env]
       MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_records?authSource=admin
       PATIENT_SERVICE_URL: http://patient-service:8082
-    ports:
-      - "8083:8083"
     depends_on:
       - mongodb
       - patient-service
@@ -302,14 +300,13 @@ services:
   # Atendimento: triagem, classificação de risco e agenda de consultas, com banco próprio.
   triage-service:
     build: ./services/triage-service
-    container_name: healthsys-triage-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale triage-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
       <<: [*triage-db-env, *jwt-env, *kafka-env]
       PATIENT_SERVICE_URL: http://patient-service:8082
       AUTH_SERVICE_URL: http://auth-service:8081
-    ports:
-      - "8084:8084"
     depends_on:
       postgres-triage:
         condition: service_healthy
@@ -385,6 +382,20 @@ services:
     volumes:
       - mongo_data:/data/db
       - ./infra/db/mongo-init:/docker-entrypoint-initdb.d
+    networks:
+      - healthsys-net
+
+  # Massa de dados para a demonstração de desempenho (não sobe com o "up"):
+  #     docker compose run --rm --build seed-pacientes
+  seed-pacientes:
+    build: ./infra/seed
+    profiles: [carga]
+    environment:
+      <<: *patient-db-env
+      QUANTIDADE: ${QUANTIDADE:-10000}
+    depends_on:
+      postgres-patient:
+        condition: service_healthy
     networks:
       - healthsys-net
 

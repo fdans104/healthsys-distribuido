@@ -1,5 +1,9 @@
 package com.healthsys.auth.usuario;
 
+import com.healthsys.auth.exception.DadosInvalidosException;
+import com.healthsys.auth.unidade.Unidade;
+import com.healthsys.auth.unidade.UnidadeRepository;
+import java.util.Map;
 import com.healthsys.auth.conta.ContaService;
 import com.healthsys.auth.exception.EmailJaCadastradoException;
 import com.healthsys.auth.exception.RecursoNaoEncontradoException;
@@ -22,7 +26,11 @@ public class UsuarioService {
     private final PasswordEncoder passwordEncoder;
     private final ContaService conta;
 
-    public UsuarioService(UsuarioRepository repository, PasswordEncoder passwordEncoder, ContaService conta) {
+    private final UnidadeRepository unidades;
+
+    public UsuarioService(UsuarioRepository repository, PasswordEncoder passwordEncoder, ContaService conta,
+                          UnidadeRepository unidades) {
+        this.unidades = unidades;
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.conta = conta;
@@ -48,6 +56,7 @@ public class UsuarioService {
         );
         usuario.definirDadosProfissionais(profissional);
         usuario.setTelefone(textoOuNulo(req.telefone()));
+        usuario.definirUnidade(unidadeAtiva(req.unidadeId() == null ? Unidade.PADRAO : req.unidadeId()));
         Usuario salvo = repository.save(usuario);
         // A conta nasce pendente: a pessoa recebe um link e só entra depois de confirmar o e-mail.
         conta.enviarConfirmacao(salvo);
@@ -82,6 +91,10 @@ public class UsuarioService {
         }
 
         boolean trocouEmail = !email.equals(usuario.getEmail());
+        // A mudança de unidade passa a valer no próximo login (a unidade vai dentro do token).
+        if (req.unidadeId() != null && !req.unidadeId().equals(usuario.getUnidadeId())) {
+            usuario.definirUnidade(unidadeAtiva(req.unidadeId()));
+        }
 
         usuario.setNome(req.nome().trim());
         usuario.setEmail(email);
@@ -105,6 +118,9 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse definirAtivo(Integer id, boolean ativo) {
         Usuario usuario = buscarEntidade(id);
+        if (ativo) {
+            unidadeAtiva(usuario.getUnidadeId()); // não reativa alguém em uma unidade desativada
+        }
         usuario.setAtivo(ativo);
         return UsuarioResponse.de(usuario);
     }
@@ -117,6 +133,12 @@ public class UsuarioService {
     private Usuario buscarEntidade(Integer id) {
         return repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário " + id + " não encontrado"));
+    }
+
+    private Unidade unidadeAtiva(Integer unidadeId) {
+        return unidades.findById(unidadeId)
+                .filter(Unidade::isAtivo)
+                .orElseThrow(() -> new DadosInvalidosException(Map.of("unidadeId", "unidade inexistente ou desativada")));
     }
 
     private static String textoOuNulo(String valor) {

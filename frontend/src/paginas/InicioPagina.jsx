@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { agendaApi, leitosApi, monitoramentoApi, pacientesApi, triagemApi, usuariosApi } from '../api.js';
 import { ROTULO_PERFIL, hojeIso } from '../formatos.js';
-import { podeGerenciarUsuarios, podeMonitorar, podeVerAgenda, podeVerTriagens } from '../permissoes.js';
+import { podeGerenciarUsuarios, podeMonitorar, podeVerAgenda, podeVerTriagens, temPlantao } from '../permissoes.js';
+import MeuPlantao from '../components/escala/MeuPlantao.jsx';
 
 // O que cada perfil faz no sistema, como num hospital.
 const PAPEIS = {
   ADMIN: [
     'Cadastra os usuários e os profissionais de saúde (CRM/COREN e especialidade).',
     'Cadastra os leitos do hospital e acompanha a ocupação.',
+    'Cadastra as unidades da rede e monta a escala de plantão.',
+    'Acompanha os relatórios, só com números agregados.',
     'Consulta os dados cadastrais dos pacientes.',
     'Não acessa dados clínicos (prontuário e triagem).',
   ],
@@ -22,6 +25,7 @@ const PAPEIS = {
     'Registra vacinas aplicadas e alergias.',
     'Consulta o prontuário e registra resultados de exames.',
     'Interna pacientes nos leitos, acompanha os sinais vitais e confirma a higienização.',
+    'Registra a entrada e a saída dos próprios plantões.',
   ],
   MEDICO: [
     'Chama o paciente da fila, atende e finaliza a triagem.',
@@ -29,6 +33,7 @@ const PAPEIS = {
     'Registra consultas e atendimentos, solicita exames e prescreve medicamentos.',
     'Registra alergias e consulta todo o histórico clínico.',
     'Acompanha os monitores dos leitos e é avisado quando um paciente piora.',
+    'Registra a presença nos próprios plantões e consulta os relatórios.',
   ],
 };
 
@@ -72,6 +77,8 @@ export default function InicioPagina({ usuarioLogado, irPara }) {
           {(PAPEIS[perfil] ?? []).map((p) => <li key={p}>{p}</li>)}
         </ul>
       </section>
+
+      {temPlantao(perfil) && <MeuPlantao usuarioLogado={usuarioLogado} />}
 
       {dados.falhou && (
         <p className="nota">Alguns números não puderam ser carregados agora: um dos serviços não respondeu.</p>

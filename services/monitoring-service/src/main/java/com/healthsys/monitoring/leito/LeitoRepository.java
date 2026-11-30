@@ -11,16 +11,22 @@ import java.util.Optional;
 
 public interface LeitoRepository extends JpaRepository<Leito, Integer> {
 
-    List<Leito> findAllByOrderBySetorAscCodigoAsc();
+    List<Leito> findByUnidadeIdOrderBySetorAscCodigoAsc(Integer unidadeId);
 
-    List<Leito> findByStatusOrderBySetorAscCodigoAsc(StatusLeito status);
+    List<Leito> findByUnidadeIdAndStatusOrderBySetorAscCodigoAsc(Integer unidadeId, StatusLeito status);
 
-    Optional<Leito> findByCodigo(String codigo);
+    Optional<Leito> findByUnidadeIdAndCodigo(Integer unidadeId, String codigo);
 
+    /** Em qualquer unidade: um paciente só ocupa um leito na rede. */
     Optional<Leito> findByPacienteId(Integer pacienteId);
 
-    boolean existsByCodigo(String codigo);
+    boolean existsByUnidadeIdAndCodigo(Integer unidadeId, String codigo);
 
+    long countByUnidadeIdAndSetorAndStatus(Integer unidadeId, Setor setor, StatusLeito status);
+
+    long countByUnidadeIdAndSetor(Integer unidadeId, Setor setor);
+
+    /** Soma de todas as unidades: usada nas métricas do Grafana. */
     long countBySetorAndStatus(Setor setor, StatusLeito status);
 
     /** Corrige a cópia do nome quando o cadastro muda no patient-service (evento PACIENTE_ATUALIZADO). */

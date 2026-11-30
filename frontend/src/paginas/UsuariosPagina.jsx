@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { authApi, usuariosApi } from '../api.js';
+import { authApi, unidadesApi, usuariosApi } from '../api.js';
 import { ROTULO_PERFIL } from '../formatos.js';
 import useAvisos, { Faixas } from '../hooks/useAvisos.jsx';
 import UsuarioForm from '../components/UsuarioForm.jsx';
 import UsuarioLista from '../components/UsuarioLista.jsx';
+import UnidadesCartao from '../components/UnidadesCartao.jsx';
 
 /** Gestão de usuários do sistema (somente ADMIN). */
 export default function UsuariosPagina({ usuarioLogado }) {
   const [usuarios, setUsuarios] = useState([]);
+  const [unidades, setUnidades] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [emEdicao, setEmEdicao] = useState(null); // usuário sendo editado, ou null = novo
   const [versaoForm, setVersaoForm] = useState(0); // muda a cada salvamento para o formulário voltar limpo
@@ -27,9 +29,23 @@ export default function UsuariosPagina({ usuarioLogado }) {
     }
   }
 
+  async function carregarUnidades() {
+    try {
+      setUnidades(await unidadesApi.listar());
+    } catch (e) {
+      setErro(e.message);
+    }
+  }
+
   useEffect(() => {
     carregar();
+    carregarUnidades();
   }, []);
+
+  async function aoMudarUnidades(mensagem) {
+    mostrarAviso(mensagem);
+    await Promise.all([carregarUnidades(), carregar()]);
+  }
 
   async function aoSalvar(usuario, foiEdicao) {
     setEmEdicao(null);
@@ -97,6 +113,7 @@ export default function UsuariosPagina({ usuarioLogado }) {
           <UsuarioForm
             key={`${emEdicao?.id ?? 'novo'}-${versaoForm}`}
             usuario={emEdicao}
+            unidades={unidades}
             onSalvo={aoSalvar}
             onCancelar={() => setEmEdicao(null)}
           />
@@ -127,6 +144,10 @@ export default function UsuariosPagina({ usuarioLogado }) {
           />
         </section>
       </main>
+
+      <div className="abaixo">
+        <UnidadesCartao unidades={unidades} onMudou={aoMudarUnidades} onErro={setErro} />
+      </div>
     </>
   );
 }

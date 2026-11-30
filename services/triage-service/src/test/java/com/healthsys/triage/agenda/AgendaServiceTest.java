@@ -93,7 +93,7 @@ class AgendaServiceTest {
     }
 
     private void comConflito(Agendamento existente) {
-        when(repository.conflitos(eq(7), eq("CONS-03"), eq(1), eq(AS_14H), eq(AS_14H.plusMinutes(30)),
+        when(repository.conflitos(eq(1), eq(7), eq("CONS-03"), eq(1), eq(AS_14H), eq(AS_14H.plusMinutes(30)),
                 anyCollection())).thenReturn(List.of(existente));
     }
 
@@ -161,13 +161,13 @@ class AgendaServiceTest {
 
     @Test
     void medicoVeSoAsPropriasConsultasSemOCodigo() {
-        when(repository.findByMedicoIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(eq(7), any(), any()))
+        when(repository.findByUnidadeIdAndMedicoIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(eq(1), eq(7), any(), any()))
                 .thenReturn(List.of(consulta(7, 1, "CONS-03", AS_14H, StatusAgendamento.AGENDADO)));
 
         List<AgendamentoResponse> lista = service.listar(AS_14H.minusDays(1), AS_14H.plusDays(1), 9, MEDICA);
 
         assertThat(lista).singleElement().satisfies(c -> assertThat(c.codigoCheckin()).isNull());
-        verify(repository, never()).findByInicioLessThanAndFimGreaterThanOrderByInicioAsc(any(), any());
+        verify(repository, never()).findByUnidadeIdAndInicioLessThanAndFimGreaterThanOrderByInicioAsc(any(), any(), any());
     }
 
     @Test
@@ -262,8 +262,8 @@ class AgendaServiceTest {
 
     @Test
     void comparecimentoPorMedicoCalculaOAbsenteismo() {
-        when(repository.findByInicioGreaterThanEqualAndInicioLessThan(
-                LocalDateTime.of(2026, 11, 1, 0, 0), LocalDateTime.of(2026, 12, 1, 0, 0)))
+        when(repository.findByUnidadeIdAndInicioGreaterThanEqualAndInicioLessThan(
+                1, LocalDateTime.of(2026, 11, 1, 0, 0), LocalDateTime.of(2026, 12, 1, 0, 0)))
                 .thenReturn(List.of(
                         consulta(7, 1, "A", AS_14H, StatusAgendamento.PRESENTE),
                         consulta(7, 2, "A", AS_14H.plusHours(1), StatusAgendamento.CONCLUIDO),
@@ -272,7 +272,7 @@ class AgendaServiceTest {
                         consulta(7, 5, "A", AS_14H.plusHours(4), StatusAgendamento.CANCELADO)));
 
         List<ComparecimentoResponse> relatorio =
-                service.comparecimento(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30));
+                service.comparecimento(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), 1);
 
         // 4 agendadas (a cancelada não conta); 1 falta em 3 com resultado = 33,3%.
         assertThat(relatorio).containsExactly(

@@ -49,7 +49,7 @@ class MonitoramentoServiceTest {
         eventos = mock(RegistroDeEventos.class);
         service = new MonitoramentoService(leitos, alertas, painel, eventos, new SimpleMeterRegistry(), RELOGIO);
         when(alertas.save(any(Alerta.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(alertas.findFirstByLeitoCodigoAndTipoOrderByCriadoEmDesc(any(), any())).thenReturn(Optional.empty());
+        when(alertas.findFirstByUnidadeIdAndLeitoCodigoAndTipoOrderByCriadoEmDesc(any(), any(), any())).thenReturn(Optional.empty());
     }
 
     private static Leito leitoOcupado() {
@@ -64,19 +64,19 @@ class MonitoramentoServiceTest {
 
     @Test
     void leituraNormalAtualizaOPainelSemAlerta() {
-        when(leitos.findByCodigo("UTI-01")).thenReturn(Optional.of(leitoOcupado()));
+        when(leitos.findByUnidadeIdAndCodigo(1, "UTI-01")).thenReturn(Optional.of(leitoOcupado()));
 
-        assertThat(service.registrarLeitura("UTI-01", leitura(80, 97))).isEmpty();
+        assertThat(service.registrarLeitura(1, "UTI-01", leitura(80, 97))).isEmpty();
 
-        assertThat(painel.ultima("UTI-01")).isPresent();
+        assertThat(painel.ultima(1, "UTI-01")).isPresent();
         verify(eventos, never()).registrar(any(), any(), any(), any(), any());
     }
 
     @Test
     void saturacaoCriticaGeraAlertaEEventoParaAsNotificacoes() {
-        when(leitos.findByCodigo("UTI-01")).thenReturn(Optional.of(leitoOcupado()));
+        when(leitos.findByUnidadeIdAndCodigo(1, "UTI-01")).thenReturn(Optional.of(leitoOcupado()));
 
-        List<Alerta> novos = service.registrarLeitura("UTI-01", leitura(80, 85));
+        List<Alerta> novos = service.registrarLeitura(1, "UTI-01", leitura(80, 85));
 
         assertThat(novos).hasSize(1);
         assertThat(novos.get(0).getPacienteNome()).isEqualTo("Maria Silva");
@@ -86,35 +86,35 @@ class MonitoramentoServiceTest {
 
     @Test
     void alertaAindaAbertoNaoERepetidoNaProximaLeitura() {
-        when(leitos.findByCodigo("UTI-01")).thenReturn(Optional.of(leitoOcupado()));
+        when(leitos.findByUnidadeIdAndCodigo(1, "UTI-01")).thenReturn(Optional.of(leitoOcupado()));
         Alerta aberto = new Alerta("UTI-01", "UTI", 1, "Maria Silva",
                 new Achado(TipoAlerta.SATURACAO_BAIXA, GravidadeAlerta.CRITICO, "85%", "saturação"),
                 LocalDateTime.of(2026, 11, 22, 9, 59));
-        when(alertas.findFirstByLeitoCodigoAndTipoOrderByCriadoEmDesc("UTI-01", TipoAlerta.SATURACAO_BAIXA))
+        when(alertas.findFirstByUnidadeIdAndLeitoCodigoAndTipoOrderByCriadoEmDesc(1, "UTI-01", TipoAlerta.SATURACAO_BAIXA))
                 .thenReturn(Optional.of(aberto));
 
-        assertThat(service.registrarLeitura("UTI-01", leitura(80, 85))).isEmpty();
+        assertThat(service.registrarLeitura(1, "UTI-01", leitura(80, 85))).isEmpty();
         verify(alertas, never()).save(any());
     }
 
     @Test
     void monitorDeLeitoSemPacienteEIgnorado() {
-        when(leitos.findByCodigo("UTI-02")).thenReturn(Optional.of(
+        when(leitos.findByUnidadeIdAndCodigo(1, "UTI-02")).thenReturn(Optional.of(
                 new Leito("UTI-02", Setor.UTI, ENFERMEIRO, LocalDateTime.of(2026, 11, 22, 8, 0))));
 
-        assertThat(service.registrarLeitura("UTI-02", leitura(80, 80))).isEmpty();
+        assertThat(service.registrarLeitura(1, "UTI-02", leitura(80, 80))).isEmpty();
 
-        assertThat(painel.ultima("UTI-02")).isEmpty();
+        assertThat(painel.ultima(1, "UTI-02")).isEmpty();
         verify(alertas, never()).save(any());
     }
 
     @Test
     void leitoSemLeituraRecenteApareceSemSinal() {
         Leito l = leitoOcupado();
-        when(leitos.findByStatusOrderBySetorAscCodigoAsc(any())).thenReturn(List.of(l));
-        painel.registrar("UTI-01", leitura(80, 97), Instant.parse("2026-11-22T09:59:00Z"));
+        when(leitos.findByUnidadeIdAndStatusOrderBySetorAscCodigoAsc(eq(1), any())).thenReturn(List.of(l));
+        painel.registrar(1, "UTI-01", leitura(80, 97), Instant.parse("2026-11-22T09:59:00Z"));
 
-        MonitorLeitoResponse m = service.leitosMonitorados().get(0);
+        MonitorLeitoResponse m = service.leitosMonitorados(1).get(0);
 
         assertThat(m.semSinal()).isTrue();
         assertThat(m.pacienteNome()).isEqualTo("Maria Silva");

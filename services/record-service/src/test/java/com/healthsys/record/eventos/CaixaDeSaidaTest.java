@@ -11,7 +11,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -65,7 +65,7 @@ class CaixaDeSaidaTest {
     @Test
     void comOKafkaNoArOEventoEEnviadoEMarcado() {
         EventoPendente e = evento("a");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByCriadoEmAsc()).thenReturn(List.of(e));
+        when(repository.reservarProximo(any(), any())).thenReturn(Optional.of(e), Optional.empty());
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
 
         publicador.publicarPendentes();
@@ -78,7 +78,7 @@ class CaixaDeSaidaTest {
     void comOKafkaForaDoArOEventoContinuaGuardadoEParaNaOrdem() {
         EventoPendente primeiro = evento("a");
         EventoPendente segundo = evento("b");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByCriadoEmAsc()).thenReturn(List.of(primeiro, segundo));
+        when(repository.reservarProximo(any(), any())).thenReturn(Optional.of(primeiro), Optional.of(segundo));
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Kafka fora do ar")));
 
@@ -95,7 +95,8 @@ class CaixaDeSaidaTest {
     @Test
     void quandoOKafkaVoltaOsEventosGuardadosSaoEnviados() {
         EventoPendente e = evento("a");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByCriadoEmAsc()).thenReturn(List.of(e));
+        // Falha na 1ª rodada (o evento é reservado de novo na seguinte), sucesso na 2ª.
+        when(repository.reservarProximo(any(), any())).thenReturn(Optional.of(e), Optional.of(e), Optional.empty());
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("fora do ar")))
                 .thenReturn(CompletableFuture.completedFuture(null));
@@ -110,7 +111,7 @@ class CaixaDeSaidaTest {
 
     @Test
     void semEventosPendentesNaoChamaOKafka() {
-        when(repository.findTop50ByEnviadoEmIsNullOrderByCriadoEmAsc()).thenReturn(List.of());
+        when(repository.reservarProximo(any(), any())).thenReturn(Optional.empty());
 
         publicador.publicarPendentes();
 

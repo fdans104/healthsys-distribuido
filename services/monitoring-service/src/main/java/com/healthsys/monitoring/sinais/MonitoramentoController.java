@@ -28,14 +28,16 @@ public class MonitoramentoController {
     }
 
     @GetMapping("/leitos")
-    public PainelMonitoramentoResponse leitos() {
-        return new PainelMonitoramentoResponse(receptor.conectado(), service.leitosMonitorados());
+    public PainelMonitoramentoResponse leitos(@AuthenticationPrincipal Jwt jwt) {
+        return new PainelMonitoramentoResponse(receptor.conectado(),
+                service.leitosMonitorados(Profissional.doToken(jwt).unidadeId()));
     }
 
     /** GET /api/v1/monitoramento/alertas?ativos=true (padrão) ou ?ativos=false (últimos 100). */
     @GetMapping("/alertas")
-    public List<AlertaResponse> alertas(@RequestParam(defaultValue = "true") boolean ativos) {
-        return service.alertas(ativos);
+    public List<AlertaResponse> alertas(@RequestParam(defaultValue = "true") boolean ativos,
+                                        @AuthenticationPrincipal Jwt jwt) {
+        return service.alertas(ativos, Profissional.doToken(jwt).unidadeId());
     }
 
     @PutMapping("/alertas/{id}/reconhecer")

@@ -46,6 +46,7 @@ class LeitoServiceTest {
     private PacienteClient pacientes;
     private RegistroDeEventos eventos;
     private LeitoService service;
+    private InternacaoRepository internacoes;
 
     @BeforeEach
     void setUp() {
@@ -53,7 +54,8 @@ class LeitoServiceTest {
         alertas = mock(AlertaRepository.class);
         pacientes = mock(PacienteClient.class);
         eventos = mock(RegistroDeEventos.class);
-        service = new LeitoService(leitos, alertas, new PainelDeLeituras(), pacientes, eventos, RELOGIO);
+        internacoes = mock(InternacaoRepository.class);
+        service = new LeitoService(leitos, alertas, new PainelDeLeituras(), pacientes, eventos, internacoes, RELOGIO);
         when(leitos.saveAndFlush(any(Leito.class))).thenAnswer(inv -> inv.getArgument(0));
         when(leitos.save(any(Leito.class))).thenAnswer(inv -> inv.getArgument(0));
         when(leitos.findByPacienteId(any())).thenReturn(Optional.empty());
@@ -133,7 +135,7 @@ class LeitoServiceTest {
 
         assertThat(r.status()).isEqualTo(StatusLeito.HIGIENIZACAO);
         assertThat(r.pacienteId()).isNull();
-        verify(alertas).encerrarAtivosDoLeito(eq("UTI-01"), any(), any());
+        verify(alertas).encerrarAtivosDoLeito(eq(1), eq("UTI-01"), any(), any());
         verify(eventos).registrar(eq("LEITO_LIBERADO"), eq(1), eq("Maria Silva"), eq(ENFERMEIRO), anyMap());
     }
 
@@ -147,20 +149,20 @@ class LeitoServiceTest {
     @Test
     void soRemoveLeitoLivreENaoRepeteCodigo() {
         naBase(StatusLeito.OCUPADO);
-        assertThatThrownBy(() -> service.remover(10)).isInstanceOf(RegraNegocioException.class);
+        assertThatThrownBy(() -> service.remover(10, 1)).isInstanceOf(RegraNegocioException.class);
 
-        when(leitos.existsByCodigo("UTI-09")).thenReturn(true);
+        when(leitos.existsByUnidadeIdAndCodigo(1, "UTI-09")).thenReturn(true);
         assertThatThrownBy(() -> service.criar(new LeitoRequest(" uti-09 ", Setor.UTI), ADMIN))
                 .isInstanceOf(RegraNegocioException.class).hasMessageContaining("UTI-09");
     }
 
     @Test
     void ocupacaoPorSetorCalculaATaxa() {
-        when(leitos.countBySetorAndStatus(any(), any())).thenReturn(0L);
-        when(leitos.countBySetorAndStatus(Setor.UTI, StatusLeito.OCUPADO)).thenReturn(3L);
-        when(leitos.countBySetorAndStatus(Setor.UTI, StatusLeito.LIVRE)).thenReturn(1L);
+        when(leitos.countByUnidadeIdAndSetorAndStatus(org.mockito.ArgumentMatchers.eq(1), any(), any())).thenReturn(0L);
+        when(leitos.countByUnidadeIdAndSetorAndStatus(1, Setor.UTI, StatusLeito.OCUPADO)).thenReturn(3L);
+        when(leitos.countByUnidadeIdAndSetorAndStatus(1, Setor.UTI, StatusLeito.LIVRE)).thenReturn(1L);
 
-        List<OcupacaoSetorResponse> ocupacao = service.ocupacao();
+        List<OcupacaoSetorResponse> ocupacao = service.ocupacao(1);
 
         OcupacaoSetorResponse uti = ocupacao.stream().filter(o -> o.setor() == Setor.UTI).findFirst().orElseThrow();
         assertThat(uti.total()).isEqualTo(4);

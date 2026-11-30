@@ -27,7 +27,10 @@ import java.util.UUID;
 @Component
 public class ReceptorMqtt implements MqttCallback, DisposableBean {
 
+    /** Monitores da unidade 1 (formato original). */
     public static final String TOPICO = "healthsys/leitos/+/sinais";
+    /** Monitores das demais unidades, porque o código do leito se repete entre elas. */
+    public static final String TOPICO_POR_UNIDADE = "healthsys/unidades/+/leitos/+/sinais";
 
     private static final Logger log = LoggerFactory.getLogger(ReceptorMqtt.class);
 
@@ -66,7 +69,7 @@ public class ReceptorMqtt implements MqttCallback, DisposableBean {
         }
         try {
             cliente.connect(opcoes);
-            cliente.subscribe(TOPICO, 0);
+            cliente.subscribe(new String[]{TOPICO, TOPICO_POR_UNIDADE}, new int[]{0, 0});
             log.info("Conectado ao broker MQTT {} e recebendo o tópico {}", url, TOPICO);
         } catch (MqttException e) {
             log.warn("Broker MQTT {} indisponível ({}). Nova tentativa em 5 segundos.", url, e.getMessage());
@@ -80,16 +83,16 @@ public class ReceptorMqtt implements MqttCallback, DisposableBean {
 
     @Override
     public void messageArrived(String topico, MqttMessage mensagem) {
-        String codigo = codigoDoLeito(topico);
-        if (codigo == null) {
+        Origem origem = origemDoTopico(topico);
+        if (origem == null) {
             return;
         }
         try {
             LeituraSinais leitura = mapper.readValue(mensagem.getPayload(), LeituraSinais.class);
-            service.registrarLeitura(codigo, leitura);
+            service.registrarLeitura(origem.unidadeId(), origem.codigo(), leitura);
         } catch (Exception e) {
             // Nunca deixar a exceção sair daqui: no Paho, isso derrubaria a conexão.
-            log.warn("Leitura do leito {} descartada: {}", codigo, e.getMessage());
+            log.warn("Leitura do leito {} descartada: {}", origem.codigo(), e.getMessage());
         }
     }
 
@@ -110,16 +113,29 @@ public class ReceptorMqtt implements MqttCallback, DisposableBean {
         }
     }
 
-    /** "healthsys/leitos/UTI-01/sinais" → "UTI-01". Qualquer outro formato é ignorado. */
-    static String codigoDoLeito(String topico) {
+    /** De qual leito veio a leitura. */
+    record Origem(int unidadeId, String codigo) {
+    }
+
+    /**
+     * "healthsys/leitos/UTI-01/sinais" → unidade 1, UTI-01.
+     * "healthsys/unidades/2/leitos/EMG-01/sinais" → unidade 2, EMG-01.
+     * Qualquer outro formato é ignorado.
+     */
+    static Origem origemDoTopico(String topico) {
         if (topico == null) {
             return null;
         }
         String[] partes = topico.split("/");
+        int unidade = 1;
+        if (partes.length == 6 && "unidades".equals(partes[1]) && partes[2].matches("[1-9]\\d{0,8}")) {
+            unidade = Integer.parseInt(partes[2]);
+            partes = new String[]{partes[0], partes[3], partes[4], partes[5]};
+        }
         if (partes.length != 4 || !"healthsys".equals(partes[0]) || !"leitos".equals(partes[1])
                 || !"sinais".equals(partes[3]) || partes[2].isBlank()) {
             return null;
         }
-        return partes[2].toUpperCase(java.util.Locale.ROOT);
+        return new Origem(unidade, partes[2].toUpperCase(java.util.Locale.ROOT));
     }
 }

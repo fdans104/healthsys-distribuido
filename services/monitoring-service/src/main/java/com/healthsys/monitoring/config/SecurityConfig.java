@@ -17,6 +17,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * - Cadastrar e remover leitos (estrutura do hospital): ADMIN.
  * - Internar e dar alta do leito: MEDICO e ENFERMEIRO. Marcar como higienizado: ENFERMEIRO.
  * - Sinais vitais ao vivo e alertas: MEDICO e ENFERMEIRO (dado clínico).
+ * - Relatório agregado de ocupação e alertas (sem pacientes): ADMIN e MEDICO.
  */
 @Configuration
 @EnableWebSecurity
@@ -33,6 +34,7 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/leitos", "/api/v1/leitos/ocupacao")
                                 .hasAnyRole("ADMIN", "RECEPCIONISTA", "MEDICO", "ENFERMEIRO")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/leitos/relatorio").hasAnyRole("ADMIN", "MEDICO")
                         .requestMatchers(HttpMethod.POST, "/api/v1/leitos").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/leitos/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/leitos/*/ocupar", "/api/v1/leitos/*/liberar")

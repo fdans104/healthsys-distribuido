@@ -23,15 +23,16 @@ public class ProfissionalService {
         this.repository = repository;
     }
 
-    /** Filtros opcionais: perfil e especialidade (sem diferenciar maiúsculas). */
+    /** Só os da unidade de quem pergunta. Filtros opcionais: perfil e especialidade. */
     @Transactional(readOnly = true)
-    public List<ProfissionalResponse> listar(Perfil perfil, String especialidade) {
+    public List<ProfissionalResponse> listar(Perfil perfil, String especialidade, int unidadeId) {
         Set<Perfil> perfis = perfil == null ? PROFISSIONAIS : EnumSet.of(perfil);
         if (!PROFISSIONAIS.containsAll(perfis)) {
             return List.of(); // recepção e administradores não são profissionais de saúde
         }
         String filtro = especialidade == null ? "" : especialidade.trim();
         return repository.findByAtivoTrueAndPerfilInOrderByNomeAsc(perfis).stream()
+                .filter(u -> u.getUnidadeId() == unidadeId)
                 .filter(u -> filtro.isEmpty() || filtro.equalsIgnoreCase(u.getEspecialidade()))
                 .map(ProfissionalResponse::de)
                 .toList();
@@ -39,12 +40,13 @@ public class ProfissionalService {
 
     /** Usado por outros serviços para conferir o profissional (ex.: o médico de uma consulta). */
     @Transactional(readOnly = true)
-    public ProfissionalResponse buscar(Integer id) {
+    public ProfissionalResponse buscar(Integer id, int unidadeId) {
         return repository.findById(id)
                 .filter(Usuario::isAtivo)
+                .filter(u -> u.getUnidadeId() == unidadeId)
                 .filter(u -> PROFISSIONAIS.contains(u.getPerfil()))
                 .map(ProfissionalResponse::de)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Profissional " + id + " não encontrado ou inativo"));
+                        "Profissional " + id + " não encontrado ou inativo nesta unidade"));
     }
 }

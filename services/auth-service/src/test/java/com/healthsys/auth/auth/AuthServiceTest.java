@@ -85,6 +85,8 @@ class AuthServiceTest {
         assertThat(jwt.getSubject()).isEqualTo("7");
         assertThat(jwt.getClaimAsString("perfil")).isEqualTo("MEDICO");
         assertThat(jwt.getClaimAsString("email")).isEqualTo("ana@hospital.com");
+        assertThat(com.healthsys.auth.unidade.Unidade.doToken(jwt)).isEqualTo(1);
+        assertThat(jwt.<Object>getClaim("unidadeId")).isNotNull();
         assertThat(resp.tipo()).isEqualTo("Bearer");
         assertThat(resp.expiraEm()).isAfter(Instant.now());
         assertThat(resp.usuario().id()).isEqualTo(7);

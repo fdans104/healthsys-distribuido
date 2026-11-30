@@ -33,10 +33,10 @@ public class CanalTempoReal {
                 .register(metricas);
     }
 
-    public SseEmitter assinar(Integer usuarioId, String perfil) {
+    public SseEmitter assinar(Integer usuarioId, String perfil, int unidadeId) {
         SseEmitter emissor = new SseEmitter(DURACAO_MAXIMA_MS);
         String chave = UUID.randomUUID().toString();
-        assinantes.put(chave, new Assinante(usuarioId, perfil, emissor));
+        assinantes.put(chave, new Assinante(usuarioId, perfil, unidadeId, emissor));
         emissor.onCompletion(() -> assinantes.remove(chave));
         emissor.onTimeout(() -> {
             assinantes.remove(chave);
@@ -50,7 +50,7 @@ public class CanalTempoReal {
     /** Entrega a notificação a todas as telas abertas de quem deve recebê-la. */
     public void publicar(Notificacao notificacao) {
         assinantes.forEach((chave, a) -> {
-            if (notificacao.destinadaA(a.usuarioId(), a.perfil())) {
+            if (notificacao.destinadaA(a.usuarioId(), a.perfil(), a.unidadeId())) {
                 enviar(chave, a.emissor(), SseEmitter.event()
                         .name("notificacao")
                         .data(NotificacaoResponse.de(notificacao, a.usuarioId()), MediaType.APPLICATION_JSON));
@@ -77,6 +77,6 @@ public class CanalTempoReal {
         }
     }
 
-    private record Assinante(Integer usuarioId, String perfil, SseEmitter emissor) {
+    private record Assinante(Integer usuarioId, String perfil, int unidadeId, SseEmitter emissor) {
     }
 }

@@ -2,9 +2,12 @@ package com.healthsys.triage.triagem;
 
 import com.healthsys.triage.triagem.dto.AberturaRequest;
 import com.healthsys.triage.triagem.dto.AvaliacaoRequest;
+import com.healthsys.triage.triagem.dto.RelatorioTriagemResponse;
 import com.healthsys.triage.triagem.dto.StatusRequest;
 import com.healthsys.triage.triagem.dto.TriagemResponse;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /** Endpoints da teletriagem (quem pode o quê está em SecurityConfig e no TriagemService). */
@@ -28,9 +32,20 @@ import java.util.List;
 public class TriagemController {
 
     private final TriagemService service;
+    private final RelatorioDeTriagens relatorios;
 
-    public TriagemController(TriagemService service) {
+    public TriagemController(TriagemService service, RelatorioDeTriagens relatorios) {
         this.service = service;
+        this.relatorios = relatorios;
+    }
+
+    /** Agregado, sem pacientes: GET /api/v1/triagens/relatorio?inicio=2026-11-01&fim=2026-11-30 */
+    @GetMapping("/relatorio")
+    public RelatorioTriagemResponse relatorio(
+            @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate inicio,
+            @RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate fim,
+            @AuthenticationPrincipal Jwt jwt) {
+        return relatorios.gerar(inicio, fim, Profissional.doToken(jwt).unidadeId());
     }
 
     @PostMapping
@@ -45,12 +60,13 @@ public class TriagemController {
     public List<TriagemResponse> listar(@RequestParam(required = false) StatusTriagem status,
                                         @RequestParam(required = false) Integer pacienteId,
                                         @AuthenticationPrincipal Jwt jwt) {
-        return service.listar(status, pacienteId).stream().map(t -> paraQuemPediu(t, jwt)).toList();
+        return service.listar(status, pacienteId, Profissional.doToken(jwt).unidadeId()).stream()
+                .map(t -> paraQuemPediu(t, jwt)).toList();
     }
 
     @GetMapping("/{id}")
     public TriagemResponse buscar(@PathVariable Integer id, @AuthenticationPrincipal Jwt jwt) {
-        return paraQuemPediu(service.buscar(id), jwt);
+        return paraQuemPediu(service.buscar(id, Profissional.doToken(jwt).unidadeId()), jwt);
     }
 
     @PutMapping("/{id}/avaliacao")

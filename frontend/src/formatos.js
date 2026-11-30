@@ -61,6 +61,14 @@ export const ROTULO_CATEGORIA_ANEXO = {
 export const ROTULO_SETOR = { UTI: 'UTI', ENFERMARIA: 'Enfermaria', EMERGENCIA: 'Emergência' };
 export const SETORES = ['UTI', 'ENFERMARIA', 'EMERGENCIA'];
 export const ROTULO_STATUS_LEITO = { LIVRE: 'Livre', OCUPADO: 'Ocupado', HIGIENIZACAO: 'Em higienização' };
+export const ROTULO_SETOR_PLANTAO = { ...ROTULO_SETOR, AMBULATORIO: 'Ambulatório' };
+export const ROTULO_STATUS_PLANTAO = {
+  PREVISTO: 'Previsto',
+  PRESENTE: 'Em plantão',
+  CONCLUIDO: 'Concluído',
+  AUSENTE: 'Sem entrada',
+};
+export const ROTULO_TIPO_UNIDADE = { HOSPITAL: 'Hospital', UPA: 'UPA', UBS: 'UBS' };
 export const ROTULO_GRAVIDADE = { CRITICO: 'Crítico', ATENCAO: 'Atenção', INFO: 'Informação' };
 
 const digitos = (v) => (v ?? '').replace(/\D/g, '');

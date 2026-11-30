@@ -42,6 +42,9 @@ public class GlobalExceptionHandler {
         } else if (String.valueOf(((ObjectOptimisticLockingFailureException) ex).getPersistentClassName())
                 .endsWith("Agendamento")) {
             mensagem = ConflitoEdicaoException.MENSAGEM_CONSULTA;
+        } else if (String.valueOf(((ObjectOptimisticLockingFailureException) ex).getPersistentClassName())
+                .endsWith("Plantao")) {
+            mensagem = "Este plantão acabou de ser alterado. Atualize a escala e tente novamente.";
         }
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, mensagem);
         pd.setProperty("erros", Map.of("versao", mensagem));
@@ -78,6 +81,9 @@ public class GlobalExceptionHandler {
 
     private static String horarioOcupado(String mensagemDoBanco) {
         String detalhe = String.valueOf(mensagemDoBanco);
+        if (detalhe.contains("ex_plantao_sobreposto")) {
+            return "O profissional já está escalado nesse horário.";
+        }
         if (detalhe.contains("ex_medico_ocupado")) {
             return "O médico já tem consulta nesse horário.";
         }

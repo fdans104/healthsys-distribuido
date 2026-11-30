@@ -12,18 +12,24 @@ import java.util.Optional;
 public interface AlertaRepository extends JpaRepository<Alerta, Integer> {
 
     /** O alerta mais recente deste tipo neste leito (para não repetir o mesmo aviso a cada leitura). */
-    Optional<Alerta> findFirstByLeitoCodigoAndTipoOrderByCriadoEmDesc(String leitoCodigo, TipoAlerta tipo);
+    Optional<Alerta> findFirstByUnidadeIdAndLeitoCodigoAndTipoOrderByCriadoEmDesc(Integer unidadeId,
+                                                                                  String leitoCodigo, TipoAlerta tipo);
 
-    List<Alerta> findByReconhecidoEmIsNullOrderByCriadoEmDesc();
+    List<Alerta> findByUnidadeIdAndReconhecidoEmIsNullOrderByCriadoEmDesc(Integer unidadeId);
 
-    List<Alerta> findTop100ByOrderByCriadoEmDesc();
+    List<Alerta> findTop100ByUnidadeIdOrderByCriadoEmDesc(Integer unidadeId);
 
-    long countByLeitoCodigoAndReconhecidoEmIsNull(String leitoCodigo);
+    long countByUnidadeIdAndLeitoCodigoAndReconhecidoEmIsNull(Integer unidadeId, String leitoCodigo);
+
+    /** Relatório: alertas da unidade criados no período [de, ate). */
+    List<Alerta> findByUnidadeIdAndCriadoEmGreaterThanEqualAndCriadoEmLessThan(Integer unidadeId,
+                                                                              LocalDateTime de, LocalDateTime ate);
 
     /** Na alta do leito, os alertas ainda abertos daquele paciente são encerrados. */
     @Modifying
     @Query("update Alerta a set a.reconhecidoEm = :agora, a.reconhecidoPorNome = :motivo "
-            + "where a.leitoCodigo = :codigo and a.reconhecidoEm is null")
-    int encerrarAtivosDoLeito(@Param("codigo") String codigo, @Param("agora") LocalDateTime agora,
+            + "where a.unidadeId = :unidadeId and a.leitoCodigo = :codigo and a.reconhecidoEm is null")
+    int encerrarAtivosDoLeito(@Param("unidadeId") Integer unidadeId, @Param("codigo") String codigo,
+                              @Param("agora") LocalDateTime agora,
                               @Param("motivo") String motivo);
 }

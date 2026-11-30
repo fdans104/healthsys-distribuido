@@ -1,5 +1,8 @@
 package com.healthsys.auth.usuario;
 
+import com.healthsys.auth.unidade.TipoUnidade;
+import com.healthsys.auth.unidade.Unidade;
+import com.healthsys.auth.unidade.UnidadeRepository;
 import com.healthsys.auth.conta.ContaService;
 import com.healthsys.auth.exception.DadosInvalidosException;
 import com.healthsys.auth.exception.EmailJaCadastradoException;
@@ -31,13 +34,25 @@ class UsuarioServiceTest {
     private PasswordEncoder encoder;
     private ContaService conta;
     private UsuarioService service;
+    private UnidadeRepository unidades;
+
+    private static Unidade unidade(int id, String nome, boolean ativa) {
+        Unidade u = new Unidade(nome, TipoUnidade.HOSPITAL, null);
+        u.alterar(nome, TipoUnidade.HOSPITAL, null, ativa);
+        ReflectionTestUtils.setField(u, "id", id);
+        return u;
+    }
 
     @BeforeEach
     void setUp() {
         repository = mock(UsuarioRepository.class);
         encoder = new BCryptPasswordEncoder();
         conta = mock(ContaService.class);
-        service = new UsuarioService(repository, encoder, conta);
+        unidades = mock(UnidadeRepository.class);
+        service = new UsuarioService(repository, encoder, conta, unidades);
+        when(unidades.findById(1)).thenReturn(Optional.of(unidade(1, "Hospital Central", true)));
+        when(unidades.findById(2)).thenReturn(Optional.of(unidade(2, "UPA Norte", true)));
+        when(unidades.findById(3)).thenReturn(Optional.of(unidade(3, "UBS Fechada", false)));
         when(repository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -60,6 +75,22 @@ class UsuarioServiceTest {
         assertThat(salvo.isEmailVerificado()).isFalse();
         assertThat(resp.emailVerificado()).isFalse();
         verify(conta).enviarConfirmacao(salvo);
+    }
+
+    @Test
+    void semUnidadeInformadaVaiParaAPadraoEUnidadeDesativadaERecusada() {
+        UsuarioResponse padrao = service.criar(medico("Ana", "ana@hospital.com"));
+        assertThat(padrao.unidadeId()).isEqualTo(1);
+        assertThat(padrao.unidadeNome()).isEqualTo("Hospital Central");
+
+        UsuarioResponse naUpa = service.criar(new UsuarioCreateRequest("Bia", "bia@hospital.com", "senhaForte123",
+                Perfil.RECEPCIONISTA, null, null, null, null, 2));
+        assertThat(naUpa.unidadeNome()).isEqualTo("UPA Norte");
+
+        assertThatThrownBy(() -> service.criar(new UsuarioCreateRequest("Caio", "caio@hospital.com",
+                "senhaForte123", Perfil.RECEPCIONISTA, null, null, null, null, 3)))
+                .isInstanceOfSatisfying(DadosInvalidosException.class,
+                        e -> assertThat(e.getErros()).containsKey("unidadeId"));
     }
 
     @Test
@@ -100,7 +131,7 @@ class UsuarioServiceTest {
     @Test
     void medicoSemCrmUfEEspecialidadeEhRecusadoComErroPorCampo() {
         var req = new UsuarioCreateRequest("Ana", "ana@hospital.com", "senhaForte123", Perfil.MEDICO,
-                " ", null, null, null);
+                " ", null, null, null, null);
 
         assertThatThrownBy(() -> service.criar(req))
                 .isInstanceOfSatisfying(DadosInvalidosException.class, e -> assertThat(e.getErros())
@@ -111,13 +142,13 @@ class UsuarioServiceTest {
     @Test
     void enfermeiroExigeCorenEUfMasNaoEspecialidade() {
         var ufErrada = new UsuarioCreateRequest("Bia", "bia@hospital.com", "senhaForte123", Perfil.ENFERMEIRO,
-                "123456", "XX", null, null);
+                "123456", "XX", null, null, null);
         assertThatThrownBy(() -> service.criar(ufErrada))
                 .isInstanceOfSatisfying(DadosInvalidosException.class,
                         e -> assertThat(e.getErros()).containsOnlyKeys("ufRegistro"));
 
         UsuarioResponse ok = service.criar(new UsuarioCreateRequest("Bia", "bia@hospital.com", "senhaForte123",
-                Perfil.ENFERMEIRO, "COREN 123.456-ENF", "ce", "  ", null));
+                Perfil.ENFERMEIRO, "COREN 123.456-ENF", "ce", "  ", null, null));
 
         assertThat(ok.registroProfissional()).isEqualTo("123456-ENF");
         assertThat(ok.ufRegistro()).isEqualTo("CE");
@@ -127,7 +158,7 @@ class UsuarioServiceTest {
     @Test
     void outrosPerfisIgnoramOsDadosDeConselhoEGuardamOTelefone() {
         UsuarioResponse resp = service.criar(new UsuarioCreateRequest("Carla", "carla@hospital.com", "senhaForte123",
-                Perfil.RECEPCIONISTA, "12345", "CE", "Cardiologia", " (85) 98888-0000 "));
+                Perfil.RECEPCIONISTA, "12345", "CE", "Cardiologia", " (85) 98888-0000 ", null));
 
         assertThat(resp.registroProfissional()).isNull();
         assertThat(resp.ufRegistro()).isNull();
@@ -171,11 +202,11 @@ class UsuarioServiceTest {
 
     private static UsuarioCreateRequest medico(String nome, String email) {
         return new UsuarioCreateRequest(nome, email, "senhaForte123", Perfil.MEDICO,
-                "12345", "CE", "Cardiologia", null);
+                "12345", "CE", "Cardiologia", null, null);
     }
 
     private static UsuarioUpdateRequest edicaoMedico(String nome, String email) {
-        return new UsuarioUpdateRequest(nome, email, null, Perfil.MEDICO, "12345", "CE", "Cardiologia", null);
+        return new UsuarioUpdateRequest(nome, email, null, Perfil.MEDICO, "12345", "CE", "Cardiologia", null, null);
     }
 
     @Test

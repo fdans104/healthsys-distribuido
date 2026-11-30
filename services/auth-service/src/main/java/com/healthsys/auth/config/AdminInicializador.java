@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
 /**
  * Garante, ao iniciar, que exista um administrador para o primeiro login.
  * - Se não existir: cria com ADMIN_EMAIL / ADMIN_SENHA.
- * - Se existir com a senha em texto puro (carga antiga do init.sql): regrava como hash BCrypt.
+ * - Se existir com a senha em texto puro (carga antiga, de antes do BCrypt): regrava como hash BCrypt.
+ * - O e-mail do administrador padrão é sempre dado como confirmado (é ele quem cria as outras contas).
  */
 @Component
 public class AdminInicializador implements ApplicationRunner {

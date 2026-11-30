@@ -1,0 +1,170 @@
+# Monitoramento no Kubernetes (RNF18, RNF20): Prometheus descobre sozinho os pods com a anotação
+# prometheus.io/scrape=true (nenhum endereço fixo) e o Grafana mostra os painéis.
+# O painel e os alertas do repositório entram como ConfigMap (ver infra/k8s/LEIA-ME.md):
+#   kubectl -n healthsys create configmap grafana-paineis --from-file=infra/monitoring/grafana/dashboards/healthsys.json
+#   kubectl -n healthsys create configmap prometheus-alertas --from-file=infra/monitoring/alertas.yml
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: healthsys
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: prometheus-descoberta
+  namespace: healthsys
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: prometheus-descoberta
+  namespace: healthsys
+subjects:
+  - { kind: ServiceAccount, name: prometheus, namespace: healthsys }
+roleRef: { kind: Role, name: prometheus-descoberta, apiGroup: rbac.authorization.k8s.io }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: healthsys
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 10s
+      evaluation_interval: 10s
+    rule_files:
+      - /etc/prometheus/alertas/alertas.yml
+    scrape_configs:
+      - job_name: healthsys
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: { names: [healthsys] }
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            target_label: __metrics_path__
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: '([^:]+)(?::\d+)?;(\d+)'
+            replacement: '$1:$2'
+            target_label: __address__
+          # "job" = nome do serviço (como no docker compose), "instance" = o pod.
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            target_label: job
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: healthsys
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: prometheus }
+  template:
+    metadata:
+      labels: { app: prometheus }
+    spec:
+      serviceAccountName: prometheus
+      enableServiceLinks: false
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.54.1
+          args: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+          ports: [{ containerPort: 9090 }]
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yml }
+            - { name: alertas, mountPath: /etc/prometheus/alertas }
+      volumes:
+        - name: config
+          configMap: { name: prometheus-config }
+        - name: alertas
+          configMap: { name: prometheus-alertas, optional: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: healthsys
+spec:
+  selector: { app: prometheus }
+  ports: [{ port: 9090, targetPort: 9090 }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisionamento
+  namespace: healthsys
+data:
+  datasources.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: healthsys
+        folder: HealthSys
+        type: file
+        options: { path: /etc/grafana/dashboards }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: healthsys
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: grafana }
+  template:
+    metadata:
+      labels: { app: grafana }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.2.0
+          env:
+            - { name: GF_SECURITY_ADMIN_USER, value: admin }
+            - { name: GF_SECURITY_ADMIN_PASSWORD, value: admin }
+          ports: [{ containerPort: 3000 }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: provisionamento, mountPath: /etc/grafana/provisioning/datasources/datasources.yml, subPath: datasources.yml }
+            - { name: provisionamento, mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml, subPath: dashboards.yml }
+            - { name: paineis, mountPath: /etc/grafana/dashboards }
+      volumes:
+        - name: provisionamento
+          configMap: { name: grafana-provisionamento }
+        - name: paineis
+          configMap: { name: grafana-paineis, optional: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: healthsys
+spec:
+  selector: { app: grafana }
+  ports: [{ port: 3000, targetPort: 3000 }]

@@ -50,6 +50,9 @@ public class SecurityConfig {
                                 "/api/v1/auth/redefinir-senha", "/api/v1/auth/verificar-email",
                                 "/api/v1/auth/reenviar-verificacao").permitAll()
                         .pathMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
+                        // WebSocket: o navegador não manda o cabeçalho Authorization ao abrir a conexão.
+                        // O token vai na 1ª mensagem e é validado pelo notification-service (CanalWebSocket).
+                        .pathMatchers(HttpMethod.GET, "/api/v1/notificacoes/ws").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .authenticationEntryPoint(naoAutenticado)

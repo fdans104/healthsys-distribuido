@@ -1,0 +1,7 @@
+# Tudo do HealthSys fica no namespace "healthsys".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: healthsys
+  labels:
+    app.kubernetes.io/part-of: healthsys

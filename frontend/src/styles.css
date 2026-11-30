@@ -482,3 +482,57 @@ code { font-size: 13px; }
   }
   body:has(.relatorios) { background: #fff; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Mensagens entre profissionais (RF17) */
+.aba { position: relative; }
+.aba-contagem {
+  margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #c92a2a; color: #fff;
+  font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums;
+}
+.conversas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.conversa-item {
+  font: inherit; color: inherit; text-align: left; width: 100%; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+  background: var(--fundo); border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px;
+}
+.conversa-ativa { border-color: var(--primaria); }
+.conversa-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.conversa-contagem { position: static; }
+.conversa-previa { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat { display: flex; flex-direction: column; }
+.chat-mensagens {
+  display: flex; flex-direction: column; gap: 8px; max-height: 55vh; min-height: 200px; overflow-y: auto;
+  padding: 8px; margin-bottom: 12px; background: var(--fundo); border: 1px solid var(--borda); border-radius: 8px;
+}
+.bolha {
+  align-self: flex-start; max-width: 80%; display: flex; flex-direction: column; gap: 2px;
+  background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px 12px 12px 4px; padding: 8px 10px;
+}
+.bolha-minha { align-self: flex-end; border-radius: 12px 12px 4px 12px; border-color: var(--primaria); }
+.bolha-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bolha-paciente { font-size: 12px; font-weight: 600; color: var(--primaria); }
+.bolha-hora { font-size: 11px; color: var(--texto-suave); align-self: flex-end; }
+.chat-citar { margin: 0 0 10px; }
+.chat-envio textarea { resize: vertical; }
+.avisos-mensagem { bottom: auto; top: 76px; }
+
+/* Operação offline (RF22 / RNF25) */
+.offline {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; border-radius: var(--raio); padding: 10px 14px;
+  margin-bottom: 16px; border: 1px solid var(--borda); background: var(--cartao);
+}
+.offline-sem-rede { border-color: #e8590c; }
+.offline-conflito { border-color: #c92a2a; }
+.offline-titulo { font-weight: 600; }
+.offline-lista { list-style: none; margin: 6px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.offline-item { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; }
+.offline-item-conflito { color: var(--erro-texto); }
+.etiqueta-pendente-sync { color: #b35c00; }
+
+/* Telas estreitas (celular/tablet): menu e topo em várias linhas, chat mais baixo. */
+@media (max-width: 640px) {
+  .pagina { padding: 16px 10px 40px; }
+  .sessao { margin-left: 0; flex-wrap: wrap; }
+  .campo-duplo { grid-template-columns: 1fr; }
+  .chat-mensagens { max-height: 45vh; }
+  .bolha { max-width: 92%; }
+}

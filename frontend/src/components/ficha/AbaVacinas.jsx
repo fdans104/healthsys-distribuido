@@ -49,7 +49,7 @@ export default function AbaVacinas({ pacienteId, perfil, mostrarAviso, setErro }
       };
       const nova = await fichaApi.registrarVacina(pacienteId, dados);
       setCampos({ ...VAZIO, dataAplicacao: hojeIso() });
-      mostrarAviso(`Vacina ${nova.nomeVacina} registrada.`);
+      mostrarAviso(`Vacina ${nova.nomeVacina} registrada${nova.pendenteSincronizacao ? ' (sem conexão: guardada neste computador, será enviada quando a conexão voltar)' : ''}.`);
       await carregar();
     } catch (err) {
       setErrosCampo(err.campos || {});

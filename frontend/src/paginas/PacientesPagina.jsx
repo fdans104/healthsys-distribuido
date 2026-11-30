@@ -81,7 +81,11 @@ export default function PacientesPagina({ usuarioLogado }) {
 
   async function aoSalvar(paciente, foiEdicao, erroNaFoto) {
     setFormulario(null);
-    mostrarAviso(foiEdicao ? `${paciente.nome} foi atualizado.` : `${paciente.nome} foi cadastrado.`);
+    if (paciente.pendenteSincronizacao) {
+      mostrarAviso(`Sem conexão: os dados de ${paciente.nome} foram guardados e serão enviados quando a conexão voltar.`);
+    } else {
+      mostrarAviso(foiEdicao ? `${paciente.nome} foi atualizado.` : `${paciente.nome} foi cadastrado.`);
+    }
     await carregar();
     if (erroNaFoto) setErro(erroNaFoto); // depois de carregar(), que limpa a faixa de erro
   }

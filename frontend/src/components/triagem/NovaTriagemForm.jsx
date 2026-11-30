@@ -24,7 +24,8 @@ export default function NovaTriagemForm({ pacienteFixo, onAberta, onCancelar }) 
     setErrosCampo({});
     setErroGeral('');
     try {
-      const triagem = await triagemApi.abrir({ pacienteId: paciente.id, queixaPrincipal: queixa });
+      const triagem = await triagemApi.abrir({ pacienteId: paciente.id, queixaPrincipal: queixa },
+        { pacienteNome: paciente.nome });
       onAberta(triagem);
     } catch (err) {
       setErrosCampo(err.campos || {});

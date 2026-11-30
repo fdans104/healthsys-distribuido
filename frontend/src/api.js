@@ -1,3 +1,7 @@
+import {
+  definirUsandoCache, enfileirar, filaDe, lerCache, limparCache, salvarCache, sincronizar,
+} from './offline.js';
+
 // Toda conversa com o backend passa por aqui.
 // O endereço é relativo (/api/...): o nginx (ou o Vite em dev) repassa ao API Gateway,
 // que encaminha para o microsserviço certo (auth, pacientes, prontuário, triagem, notificações ou monitoramento).
@@ -47,6 +51,9 @@ let sessaoEmMemoria = null;
 function tokenAtual() {
   return (sessao.obter() ?? sessaoEmMemoria)?.token;
 }
+function usuarioAtualId() {
+  return (sessao.obter() ?? sessaoEmMemoria)?.usuario?.id ?? null;
+}
 
 // O App registra aqui o que fazer quando o servidor recusar o token (volta para o login).
 let aoSessaoExpirar = () => {};
@@ -54,25 +61,138 @@ export function definirAoSessaoExpirar(fn) {
   aoSessaoExpirar = fn;
 }
 
+/** Token da sessão atual (usado pelo canal em tempo real, que não passa pelo fetch). */
+export function tokenDaSessao() {
+  return tokenAtual();
+}
+
+/** O servidor recusou o token: encerra a sessão e volta para o login. */
+export function encerrarSessaoExpirada() {
+  sessao.limpar();
+  aoSessaoExpirar();
+}
+
+// ---------- Operação offline (RF22/RNF25, ver offline.js) ----------
+// Leituras guardadas no navegador para consulta sem conexão. Fora: login, usuários, notificações,
+// mensagens e relatórios (só fazem sentido com o servidor).
+const SEM_CACHE = ['/api/v1/auth', '/api/v1/usuarios', '/api/v1/notificacoes', '/api/v1/mensagens', '/relatorio'];
+const guardarEmCache = (caminho) => caminho.startsWith('/api/v1/') && !SEM_CACHE.some((p) => caminho.includes(p));
+
+// Gateway sem resposta do serviço (502/503/504): para quem está na ponta, é o mesmo que estar sem conexão.
+const SERVIDOR_FORA = [502, 503, 504];
+
+/** Guarda o pedido na fila offline e devolve uma resposta "provisória" para a tela seguir em frente. */
+function guardarParaDepois(caminho, metodo, corpo, offline) {
+  const item = enfileirar(usuarioAtualId(), { metodo, caminho, corpo, descricao: offline.descricao });
+  if (!item) {
+    throw new ApiError('Sem conexão com o servidor e sem espaço neste navegador para guardar o registro.');
+  }
+  let dados = {};
+  try {
+    dados = JSON.parse(corpo);
+  } catch {
+    // corpo vazio
+  }
+  return { ...dados, ...(offline.extras ?? {}), pendenteSincronizacao: true, idLocal: item.id };
+}
+
+/** Envia um item da fila offline (usado na sincronização). */
+async function enviarPendente(item) {
+  const token = tokenAtual();
+  if (!token) return { tipo: 'sessao' };
+  let resposta;
+  try {
+    resposta = await fetch(item.caminho, {
+      method: item.metodo,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: item.corpo,
+    });
+  } catch {
+    return { tipo: 'sem-rede' };
+  }
+  if (resposta.ok) return { tipo: 'ok' };
+  if (resposta.status === 401) {
+    encerrarSessaoExpirada();
+    return { tipo: 'sessao' };
+  }
+  if (SERVIDOR_FORA.includes(resposta.status)) return { tipo: 'sem-rede' };
+  const corpo = await resposta.json().catch(() => null);
+  let mensagem = corpo?.detail || `Erro ${resposta.status}`;
+  if (resposta.status === 409) {
+    mensagem += ' O registro foi atualizado por outro usuário: carregue a versão mais recente antes de fazer uma nova alteração.';
+  }
+  return { tipo: 'recusado', status: resposta.status, mensagem };
+}
+
+/** Envia agora o que foi registrado sem conexão (chamado ao voltar a conexão e de tempos em tempos). */
+export function sincronizarPendentes() {
+  return sincronizar(usuarioAtualId(), enviarPendente);
+}
+
+/** Quantos registros feitos sem conexão ainda não foram enviados. */
+export function pendentesDeSincronizacao() {
+  return filaDe(usuarioAtualId()).length;
+}
+
+/** Ao sair do sistema: apaga os dados de pacientes guardados neste navegador (a fila continua guardada). */
+export function limparDadosLocais() {
+  limparCache(usuarioAtualId());
+}
+
+export { usuarioAtualId };
+
 // ---------- Requisição genérica ----------
+// opcoes.offline = { descricao, extras }: a operação pode ser feita sem conexão (fica na fila e é
+// sincronizada depois). Só as operações definidas para funcionar offline passam isso.
 async function requisicao(caminho, opcoes = {}) {
+  const { offline, ...opcoesFetch } = opcoes;
+  const metodo = (opcoesFetch.method || 'GET').toUpperCase();
   const token = tokenAtual();
   // Envio de arquivo (FormData): o próprio navegador define o Content-Type, com o separador das partes.
-  const headers = opcoes.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
+  const headers = opcoesFetch.body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
+
+  if (offline && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return guardarParaDepois(caminho, metodo, opcoesFetch.body, offline);
+  }
 
   let resposta;
   try {
-    resposta = await fetch(caminho, { ...opcoes, headers });
+    resposta = await fetch(caminho, { ...opcoesFetch, headers });
   } catch {
-    throw new ApiError('Não foi possível falar com o servidor. O backend está ligado?');
+    if (metodo === 'GET') {
+      const guardado = lerCache(usuarioAtualId(), caminho);
+      if (guardado) {
+        definirUsandoCache(true);
+        return guardado.dados;
+      }
+    }
+    if (offline) return guardarParaDepois(caminho, metodo, opcoesFetch.body, offline);
+    throw new ApiError('Não foi possível falar com o servidor. Verifique a conexão.');
+  }
+
+  if (offline && SERVIDOR_FORA.includes(resposta.status)) {
+    return guardarParaDepois(caminho, metodo, opcoesFetch.body, offline);
   }
 
   if (resposta.status === 204) return null;
 
   const corpo = await resposta.json().catch(() => null);
 
-  if (!resposta.ok) recusar(resposta, corpo, token);
+  if (!resposta.ok) {
+    if (metodo === 'GET' && SERVIDOR_FORA.includes(resposta.status)) {
+      const guardado = lerCache(usuarioAtualId(), caminho);
+      if (guardado) {
+        definirUsandoCache(true);
+        return guardado.dados;
+      }
+    }
+    recusar(resposta, corpo, token);
+  }
+  if (metodo === 'GET') {
+    definirUsandoCache(false);
+    if (guardarEmCache(caminho)) salvarCache(usuarioAtualId(), caminho, corpo);
+  }
   return corpo;
 }
 
@@ -178,8 +298,13 @@ export const pacientesApi = {
       `${PACIENTES}/exportar.csv${busca.trim() ? `?busca=${encodeURIComponent(busca.trim())}` : ''}`,
       'pacientes.csv'),
   baixarFicha: (id) => baixarArquivo(`${PACIENTES}/${id}/ficha.pdf`, `ficha-paciente-${id}.pdf`),
-  criar: (dados) => requisicao(PACIENTES, json('POST', dados)),
-  atualizar: (id, dados) => requisicao(`${PACIENTES}/${id}`, json('PUT', dados)),
+  criar: (dados) => requisicao(PACIENTES, {
+    ...json('POST', dados), offline: { descricao: `Cadastrar o paciente ${dados.nome}` },
+  }),
+  // RN54: "dados" leva a versao do paciente que estava na tela; offline, o conflito é detectado na sincronização.
+  atualizar: (id, dados) => requisicao(`${PACIENTES}/${id}`, {
+    ...json('PUT', dados), offline: { descricao: `Atualizar o cadastro de ${dados.nome}`, extras: { id } },
+  }),
   remover: (id) => requisicao(`${PACIENTES}/${id}`, { method: 'DELETE' }),
 };
 
@@ -201,12 +326,17 @@ export const anexosApi = {
 export const fichaApi = {
   historico: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/historico`),
   listarAlergias: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/alergias`),
-  registrarAlergia: (pacienteId, dados) => requisicao(`${PACIENTES}/${pacienteId}/alergias`, json('POST', dados)),
+  registrarAlergia: (pacienteId, dados) => requisicao(`${PACIENTES}/${pacienteId}/alergias`, {
+    ...json('POST', dados), offline: { descricao: `Alergia "${dados.descricao}" (paciente ${pacienteId})` },
+  }),
   listarVacinas: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/vacinas`),
-  registrarVacina: (pacienteId, dados) => requisicao(`${PACIENTES}/${pacienteId}/vacinas`, json('POST', dados)),
+  registrarVacina: (pacienteId, dados) => requisicao(`${PACIENTES}/${pacienteId}/vacinas`, {
+    ...json('POST', dados), offline: { descricao: `Vacina ${dados.nomeVacina} (paciente ${pacienteId})` },
+  }),
   listarAtendimentos: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/atendimentos`),
-  registrarAtendimento: (pacienteId, dados) =>
-    requisicao(`${PACIENTES}/${pacienteId}/atendimentos`, json('POST', dados)),
+  registrarAtendimento: (pacienteId, dados) => requisicao(`${PACIENTES}/${pacienteId}/atendimentos`, {
+    ...json('POST', dados), offline: { descricao: `Atendimento (paciente ${pacienteId})` },
+  }),
 };
 
 // Prontuário eletrônico (record-service): consultas, exames e medicamentos. Só médicos e enfermeiros.
@@ -237,8 +367,16 @@ export const triagemApi = {
     const qs = params.toString();
     return requisicao(qs ? `${TRIAGENS}?${qs}` : TRIAGENS);
   },
-  abrir: (dados) => requisicao(TRIAGENS, json('POST', dados)),
-  avaliar: (id, dados) => requisicao(`${TRIAGENS}/${id}/avaliacao`, json('PUT', dados)),
+  /** contexto.pacienteNome: só para a tela e a fila offline (não vai ao servidor). */
+  abrir: (dados, contexto = {}) => requisicao(TRIAGENS, {
+    ...json('POST', dados),
+    offline: { descricao: `Abrir triagem de ${contexto.pacienteNome ?? `paciente ${dados.pacienteId}`}`, extras: contexto },
+  }),
+  // RN54: "dados" leva a versao da triagem que estava na tela.
+  avaliar: (id, dados, contexto = {}) => requisicao(`${TRIAGENS}/${id}/avaliacao`, {
+    ...json('PUT', dados),
+    offline: { descricao: `Avaliação da triagem de ${contexto.pacienteNome ?? `nº ${id}`}`, extras: { id, ...contexto } },
+  }),
   mudarStatus: (id, dados) => requisicao(`${TRIAGENS}/${id}/status`, json('PUT', dados)),
 };
 
@@ -290,11 +428,12 @@ export const notificacoesApi = {
   marcarTodas: () => requisicao(`${NOTIFICACOES}/lidas`, { method: 'PUT' }),
 
   /**
-   * Abre o canal em tempo real (Server-Sent Events) e chama aoReceber(notificacao) a cada aviso novo.
+   * Plano B do tempo real (o canal principal é o WebSocket, ver tempoReal.js): Server-Sent Events.
+   * Chama aoEvento(tipo, dados) a cada evento ("notificacao" ou "mensagem").
    * Usa fetch (e não EventSource) para poder mandar o token no cabeçalho.
    * A promessa termina quando a conexão cai; quem chamou decide quando reconectar.
    */
-  async ouvir({ aoReceber, aoConectar, sinal }) {
+  async ouvir({ aoEvento, aoConectar, sinal }) {
     const token = tokenAtual();
     if (!token) throw new ApiError('Sem sessão.', {}, 401);
     const resposta = await fetch(`${NOTIFICACOES}/stream`, {
@@ -327,16 +466,29 @@ export const notificacoesApi = {
           if (linha.startsWith('event:')) evento = linha.slice(6).trim();
           else if (linha.startsWith('data:')) dados.push(linha.slice(5).replace(/^ /, ''));
         }
-        if (evento === 'notificacao' && dados.length) {
+        if (evento !== 'conectado' && evento !== 'message' && dados.length) {
+          let conteudo;
           try {
-            aoReceber(JSON.parse(dados.join('\n')));
+            conteudo = JSON.parse(dados.join('\n'));
           } catch {
-            // aviso com formato inesperado: ignora
+            continue; // aviso com formato inesperado: ignora
           }
+          aoEvento(evento, conteudo);
         }
       }
     }
   },
+};
+
+// Mensagens entre profissionais (RF17, notification-service). Só médicos e enfermeiros.
+const MENSAGENS = '/api/v1/mensagens';
+export const mensagensApi = {
+  conversas: () => requisicao(`${MENSAGENS}/conversas`),
+  conversaCom: (usuarioId) => requisicao(`${MENSAGENS}/com/${usuarioId}`),
+  marcarLidas: (usuarioId) => requisicao(`${MENSAGENS}/com/${usuarioId}/lidas`, { method: 'PUT' }),
+  naoLidas: () => requisicao(`${MENSAGENS}/nao-lidas`),
+  /** dados: { destinatarioId, texto, pacienteId?, pacienteNome? } */
+  enviar: (dados) => requisicao(MENSAGENS, json('POST', dados)),
 };
 
 // Leitos (monitoring-service): ocupação, internação, alta e higienização.

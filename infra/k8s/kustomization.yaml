@@ -1,0 +1,26 @@
+# Implantação completa do HealthSys no Kubernetes:  kubectl apply -k infra/k8s
+# Passo a passo em infra/k8s/LEIA-ME.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - 01-configuracao.yaml
+  - 02-permissoes.yaml
+  - 10-bancos.yaml
+  - 11-mensageria.yaml
+  - 20-servicos.yaml
+  - 21-site.yaml
+  - 30-escala.yaml
+  - 40-monitoramento.yaml
+# Imagens: localmente são construídas com a tag 1.0 (construir-imagens.ps1 / .sh). Na nuvem, troque pelo
+# registro usado (ex.: ghcr.io/<usuario>/healthsys-auth-service:<versão>), com "kustomize edit set image".
+images:
+  - { name: healthsys/api-gateway, newTag: "1.0" }
+  - { name: healthsys/auth-service, newTag: "1.0" }
+  - { name: healthsys/patient-service, newTag: "1.0" }
+  - { name: healthsys/record-service, newTag: "1.0" }
+  - { name: healthsys/triage-service, newTag: "1.0" }
+  - { name: healthsys/notification-service, newTag: "1.0" }
+  - { name: healthsys/monitoring-service, newTag: "1.0" }
+  - { name: healthsys/frontend, newTag: "1.0" }
+  - { name: healthsys/iot-simulator, newTag: "1.0" }

@@ -8,11 +8,16 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5434}/${DB_NAME:healthsys_triage}
     username: ${DB_USER:triage_user}
     password: ${DB_PASSWORD:triage_pass}
+  # Esquema do banco versionado pelo Flyway (src/main/resources/db/migration/V<n>__descricao.sql).
+  # baseline-version 0: num banco criado antes do Flyway, o V1 (idempotente) roda mesmo assim.
   sql:
     init:
-      # Executa o schema.sql (idempotente) a cada inicialização: o serviço é dono da sua tabela
-      # e consegue atualizar bancos criados antes desta versão sem "docker compose down -v".
-      mode: always
+      mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
   jpa:
     hibernate:
       ddl-auto: none
@@ -20,6 +25,10 @@ spring:
   # Mensageria: os eventos da triagem vão para o tópico "triagem.eventos".
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Lê "paciente.eventos" para manter atualizada a cópia do nome do paciente.
+      group-id: triage-service
+      auto-offset-reset: earliest
     producer:
       acks: all
       properties:
@@ -41,9 +50,15 @@ eventos:
 jwt:
   secret: ${JWT_SECRET:healthsys-dev-secret-troque-em-producao-0123456789}
 
-# Endereço interno do serviço de pacientes (usado para confirmar o paciente e guardar o nome dele).
+# Endereços internos: serviço de pacientes (confirma o paciente) e de usuários (confirma o médico da consulta).
 servicos:
   pacientes-url: ${PATIENT_SERVICE_URL:http://localhost:8082}
+  auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}
+
+# Agenda: de quanto em quanto tempo procura pacientes que faltaram (15 minutos sem check-in).
+agenda:
+  faltas:
+    intervalo-ms: 60000
 
 springdoc:
   swagger-ui:

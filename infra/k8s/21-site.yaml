@@ -1,0 +1,87 @@
+# Site (React + nginx), simulador dos monitores dos leitos e a entrada externa (Ingress).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: healthsys
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend, app.kubernetes.io/part-of: healthsys }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: frontend
+          image: healthsys/frontend:1.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 80, name: http }]
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: healthsys
+spec:
+  selector: { app: frontend }
+  ports: [{ name: http, port: 80, targetPort: 80 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: iot-simulator
+  namespace: healthsys
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: iot-simulator }
+  template:
+    metadata:
+      labels: { app: iot-simulator, app.kubernetes.io/part-of: healthsys }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: iot-simulator
+          image: healthsys/iot-simulator:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: MQTT_HOST, value: mosquitto }
+            - { name: MQTT_PORT, value: "1883" }
+            - { name: INTERVALO_SEGUNDOS, value: "3" }
+            - { name: PIORA_AUTOMATICA, value: "true" }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+---
+# Entrada pelo navegador: http://healthsys.local (ou o IP do Ingress). O nginx do site repassa /api ao gateway.
+# Precisa de um Ingress Controller (ex.: ingress-nginx). Sem ele, use:
+#   kubectl -n healthsys port-forward svc/frontend 3000:80
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: healthsys
+  namespace: healthsys
+  annotations:
+    # Conexões longas do WebSocket (notificações e mensagens).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 10m
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: healthsys.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: frontend, port: { number: 80 } }

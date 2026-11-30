@@ -3,17 +3,23 @@ package com.healthsys.notification.notificacao;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
 
 /**
  * Traduz cada evento recebido do Kafka em um aviso para quem precisa agir, como num hospital:
+ * - Paciente novo cadastrado: avisa a RECEPÇÃO.
  * - Chegou paciente na triagem: avisa a ENFERMAGEM.
  * - Enfermagem classificou o risco: avisa o MÉDICO (risco crítico também avisa a enfermagem, em destaque).
  * - Médico chamou, finalizou ou cancelou: avisa a RECEPÇÃO.
  * - Exame pedido ou remédio prescrito: avisa a ENFERMAGEM. Resultado do exame: avisa o MÉDICO QUE PEDIU.
  * - Monitor do leito detectou sinal vital fora do normal: avisa MÉDICO e ENFERMAGEM.
+ * - Consulta agendada e paciente que chegou: avisa o MÉDICO DA CONSULTA. Paciente que faltou: avisa a RECEPÇÃO.
+ * - Plantão atribuído: avisa O PROFISSIONAL escalado. Plantão sem entrada: avisa MÉDICOS e ENFERMAGEM.
+ * Avisos para um perfil ficam na unidade do evento (multiunidade).
  * Eventos que não precisam de aviso (ex.: consulta registrada) são ignorados.
  */
 public final class RegrasDeNotificacao {
@@ -21,6 +27,8 @@ public final class RegrasDeNotificacao {
     private static final String MEDICO = "MEDICO";
     private static final String ENFERMEIRO = "ENFERMEIRO";
     private static final String RECEPCIONISTA = "RECEPCIONISTA";
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter DIA_E_HORA = DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm");
 
     private RegrasDeNotificacao() {
     }
@@ -36,6 +44,9 @@ public final class RegrasDeNotificacao {
         String autor = nomeDoAutor(evento);
 
         Aviso aviso = switch (tipo) {
+            case "PACIENTE_CRIADO" -> new Aviso("Novo paciente cadastrado",
+                    paciente + " foi cadastrado por " + autor + ".",
+                    Gravidade.INFO, List.of(RECEPCIONISTA), null, "pacientes");
             case "TRIAGEM_ABERTA" -> new Aviso("Novo paciente na triagem",
                     paciente + " chegou com a queixa: " + valorOu(texto(dados, "queixaPrincipal"), "não informada")
                             + ". Aguarda avaliação da enfermagem.",
@@ -72,6 +83,28 @@ public final class RegrasDeNotificacao {
             case "LEITO_HIGIENIZADO" -> new Aviso("Leito disponível",
                     "O leito " + valorOu(texto(dados, "leito"), "?") + " está livre para um novo paciente.",
                     Gravidade.INFO, List.of(RECEPCIONISTA), null, "leitos");
+            case "CONSULTA_AGENDADA" -> paraOMedicoDaConsulta(dados, "Nova consulta na sua agenda",
+                    paciente + " foi agendado para " + horario(dados, DIA_E_HORA)
+                            + juntar(" na sala ", texto(dados, "sala")) + ".",
+                    Gravidade.INFO);
+            case "PACIENTE_CHECKIN" -> paraOMedicoDaConsulta(dados, "Paciente chegou",
+                    paciente + " chegou para " + horario(dados, HORA)
+                            + juntar(", sala ", texto(dados, "sala")) + ".",
+                    Gravidade.ATENCAO);
+            case "PACIENTE_FALTOU" -> new Aviso("Paciente faltou à consulta",
+                    paciente + " não compareceu à consulta de " + horario(dados, DIA_E_HORA)
+                            + juntar(" com ", texto(dados, "medicoNome")) + ".",
+                    Gravidade.INFO, List.of(RECEPCIONISTA), null, "agenda");
+            case "PLANTAO_ATRIBUIDO" -> {
+                Integer escalado = inteiro(dados, "profissionalId");
+                yield escalado == null ? null : new Aviso("Novo plantão na sua escala",
+                        "Você foi escalado(a) para " + setor(dados) + " em " + horario(dados, DIA_E_HORA) + ".",
+                        Gravidade.INFO, List.of(), escalado, "escala");
+            }
+            case "PROFISSIONAL_AUSENTE" -> new Aviso("Plantão sem entrada registrada",
+                    "Plantão de " + setor(dados) + " sem entrada: " + valorOu(texto(dados, "profissionalNome"), "um profissional")
+                            + " deveria ter começado " + horario(dados, DIA_E_HORA) + ".",
+                    Gravidade.ATENCAO, List.of(ENFERMEIRO, MEDICO), null, "escala");
             default -> null;
         };
         if (aviso == null) {
@@ -79,7 +112,8 @@ public final class RegrasDeNotificacao {
         }
         return Optional.of(new Notificacao(eventoId, tipo, aviso.titulo(), aviso.mensagem(), aviso.gravidade(),
                 aviso.perfis(), aviso.usuarioId(), inteiro(evento, "pacienteId"), texto(evento, "pacienteNome"),
-                aviso.secao(), texto(evento, "origem"), instante(texto(evento, "ocorridoEm")), agora));
+                aviso.secao(), texto(evento, "origem"), instante(texto(evento, "ocorridoEm")), agora)
+                .daUnidade(inteiro(evento, "unidadeId")));
     }
 
     private static Aviso triagemAvaliada(String paciente, String autor, String risco) {
@@ -125,6 +159,39 @@ public final class RegrasDeNotificacao {
         return new Aviso(critico ? "ALERTA CRÍTICO no leito " + leito : "Alerta no leito " + leito,
                 paciente + ": " + valorOu(texto(dados, "mensagem"), "sinal vital fora do normal") + ".",
                 critico ? Gravidade.CRITICO : Gravidade.ATENCAO, List.of(MEDICO, ENFERMEIRO), null, "leitos");
+    }
+
+    private static String setor(JsonNode dados) {
+        String setor = texto(dados, "setor");
+        if (setor == null) {
+            return "setor não informado";
+        }
+        return switch (setor) {
+            case "UTI" -> "UTI";
+            case "ENFERMARIA" -> "Enfermaria";
+            case "EMERGENCIA" -> "Emergência";
+            case "AMBULATORIO" -> "Ambulatório";
+            default -> setor;
+        };
+    }
+
+    /** Vai só para o médico da consulta. Sem o id dele não há a quem avisar (e não se avisa todos os médicos). */
+    private static Aviso paraOMedicoDaConsulta(JsonNode dados, String titulo, String mensagem, Gravidade gravidade) {
+        Integer medico = inteiro(dados, "medicoId");
+        return medico == null ? null : new Aviso(titulo, mensagem, gravidade, List.of(), medico, "agenda");
+    }
+
+    /** "inicio" chega como "2026-12-01T14:30", no horário do hospital. */
+    private static String horario(JsonNode dados, DateTimeFormatter formato) {
+        String inicio = texto(dados, "inicio");
+        if (inicio == null) {
+            return "horário não informado";
+        }
+        try {
+            return LocalDateTime.parse(inicio).format(formato);
+        } catch (DateTimeParseException e) {
+            return inicio;
+        }
     }
 
     private static String nomeDoPaciente(JsonNode evento) {

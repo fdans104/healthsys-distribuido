@@ -17,16 +17,28 @@ scrape_configs:
       - targets: ['auth-service:8081']
   - job_name: patient-service
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ['patient-service:8082']
+    # Pode ter várias réplicas: o DNS do Docker devolve o IP de cada uma.
+    dns_sd_configs:
+      - names: ['patient-service']
+        type: A
+        port: 8082
+        refresh_interval: 15s
   - job_name: record-service
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ['record-service:8083']
+    # Pode ter várias réplicas: o DNS do Docker devolve o IP de cada uma.
+    dns_sd_configs:
+      - names: ['record-service']
+        type: A
+        port: 8083
+        refresh_interval: 15s
   - job_name: triage-service
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: ['triage-service:8084']
+    # Pode ter várias réplicas: o DNS do Docker devolve o IP de cada uma.
+    dns_sd_configs:
+      - names: ['triage-service']
+        type: A
+        port: 8084
+        refresh_interval: 15s
   - job_name: notification-service
     metrics_path: /actuator/prometheus
     static_configs:

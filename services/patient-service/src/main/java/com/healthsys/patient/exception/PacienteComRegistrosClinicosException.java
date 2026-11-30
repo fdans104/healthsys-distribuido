@@ -1,7 +1,7 @@
 package com.healthsys.patient.exception;
 
 /**
- * O paciente já tem registros clínicos (atendimentos, vacinas ou alergias).
+ * O paciente já tem registros clínicos (atendimentos, vacinas, alergias ou laudos anexados).
  * Prontuário não pode ser apagado, então o cadastro também não pode ser excluído.
  */
 public class PacienteComRegistrosClinicosException extends RuntimeException {

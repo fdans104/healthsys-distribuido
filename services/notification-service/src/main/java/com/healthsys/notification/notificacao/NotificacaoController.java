@@ -62,6 +62,6 @@ public class NotificacaoController {
         resposta.setHeader("X-Accel-Buffering", "no");
         resposta.setHeader("Cache-Control", "no-cache");
         Profissional quem = Profissional.doToken(jwt);
-        return tempoReal.assinar(quem.id(), quem.perfil());
+        return tempoReal.assinar(quem.id(), quem.perfil(), quem.unidadeId());
     }
 }

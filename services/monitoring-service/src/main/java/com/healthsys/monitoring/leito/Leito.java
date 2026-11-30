@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDateTime;
 
@@ -18,6 +19,9 @@ import java.time.LocalDateTime;
  */
 @Entity
 @Table(name = "leitos")
+// Grava só as colunas alteradas: uma alta ou higienização em andamento não desfaz a correção do nome
+// feita pelo AtualizadorDeNomePaciente.
+@DynamicUpdate
 public class Leito {
 
     @Id
@@ -25,7 +29,11 @@ public class Leito {
     @Column(name = "id_leito")
     private Integer id;
 
-    @Column(nullable = false, unique = true, length = 20)
+    @Column(name = "id_unidade", nullable = false, updatable = false)
+    private Integer unidadeId;
+
+    /** Único dentro da unidade. */
+    @Column(nullable = false, length = 20)
     private String codigo;
 
     @Enumerated(EnumType.STRING)
@@ -63,6 +71,7 @@ public class Leito {
     }
 
     public Leito(String codigo, Setor setor, Profissional quem, LocalDateTime agora) {
+        this.unidadeId = quem == null ? Profissional.UNIDADE_PADRAO : quem.unidadeId();
         this.codigo = codigo;
         this.setor = setor;
         this.status = StatusLeito.LIVRE;
@@ -108,4 +117,5 @@ public class Leito {
     public LocalDateTime getAtualizadoEm() { return atualizadoEm; }
     public String getAtualizadoPorNome() { return atualizadoPorNome; }
     public Long getVersao() { return versao; }
+    public Integer getUnidadeId() { return unidadeId; }
 }

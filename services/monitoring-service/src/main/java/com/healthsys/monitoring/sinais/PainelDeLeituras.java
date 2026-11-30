@@ -20,16 +20,21 @@ public class PainelDeLeituras {
 
     private final Map<String, LeituraRecebida> ultimas = new ConcurrentHashMap<>();
 
-    public void registrar(String codigoLeito, LeituraSinais leitura, Instant agora) {
-        ultimas.put(codigoLeito, new LeituraRecebida(leitura, agora));
+    public void registrar(int unidadeId, String codigoLeito, LeituraSinais leitura, Instant agora) {
+        ultimas.put(chave(unidadeId, codigoLeito), new LeituraRecebida(leitura, agora));
     }
 
-    public Optional<LeituraRecebida> ultima(String codigoLeito) {
-        return Optional.ofNullable(ultimas.get(codigoLeito));
+    public Optional<LeituraRecebida> ultima(int unidadeId, String codigoLeito) {
+        return Optional.ofNullable(ultimas.get(chave(unidadeId, codigoLeito)));
     }
 
-    public void descartar(String codigoLeito) {
-        ultimas.remove(codigoLeito);
+    public void descartar(int unidadeId, String codigoLeito) {
+        ultimas.remove(chave(unidadeId, codigoLeito));
+    }
+
+    /** O mesmo código existe em unidades diferentes. */
+    private static String chave(int unidadeId, String codigoLeito) {
+        return unidadeId + ":" + codigoLeito;
     }
 
     public static boolean semSinal(LeituraRecebida recebida, Instant agora) {

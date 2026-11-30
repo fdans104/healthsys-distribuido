@@ -6,6 +6,12 @@ export const ROTULO_PERFIL = {
   MEDICO: 'Médico',
   ENFERMEIRO: 'Enfermeiro',
 };
+// Conselho de cada profissional de saúde (os outros perfis não têm registro).
+export const CONSELHO = { MEDICO: 'CRM', ENFERMEIRO: 'COREN' };
+export const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE',
+  'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+export const ESPECIALIDADES = ['Cardiologia', 'Clínica Geral', 'Dermatologia', 'Emergência', 'Ginecologia',
+  'Neurologia', 'Ortopedia', 'Pediatria', 'Psiquiatria'];
 export const ROTULO_RISCO = { CRITICO: 'Crítico', ALTO: 'Alto', MEDIO: 'Médio', BAIXO: 'Baixo' };
 // Classificação de risco (RN38), do mais grave para o mais leve, com o que cada nível significa na fila.
 export const RISCOS = [
@@ -20,6 +26,15 @@ export const ROTULO_STATUS_TRIAGEM = {
   FINALIZADA: 'Finalizada',
   CANCELADA: 'Cancelada',
 };
+export const ROTULO_STATUS_CONSULTA = {
+  AGENDADO: 'Agendada',
+  PRESENTE: 'Paciente presente',
+  CONCLUIDO: 'Concluída',
+  FALTOU: 'Faltou',
+  CANCELADO: 'Cancelada',
+};
+// Sugestões no formulário; a sala é texto livre.
+export const SALAS = ['CONS-01', 'CONS-02', 'CONS-03', 'CONS-04', 'CONS-05'];
 export const ROTULO_TIPO_EXAME = { LABORATORIAL: 'Laboratorial', IMAGEM: 'Imagem', OUTRO: 'Outro' };
 export const ROTULO_VIA = {
   ORAL: 'Oral',
@@ -35,11 +50,26 @@ export const ROTULO_TIPO_ATENDIMENTO = {
   RETORNO: 'Retorno',
   URGENCIA: 'Urgência',
   EMERGENCIA: 'Emergência',
+  ENFERMAGEM: 'Atendimento de enfermagem',
 };
 export const ROTULO_SEXO = { M: 'Masculino', F: 'Feminino', O: 'Outro' };
+export const ROTULO_CATEGORIA_ANEXO = {
+  DOCUMENTO: 'Documento',
+  LAUDO: 'Laudo',
+  TERMO_CONSENTIMENTO: 'Termo de consentimento',
+  FOTO: 'Foto do paciente',
+};
 export const ROTULO_SETOR = { UTI: 'UTI', ENFERMARIA: 'Enfermaria', EMERGENCIA: 'Emergência' };
 export const SETORES = ['UTI', 'ENFERMARIA', 'EMERGENCIA'];
 export const ROTULO_STATUS_LEITO = { LIVRE: 'Livre', OCUPADO: 'Ocupado', HIGIENIZACAO: 'Em higienização' };
+export const ROTULO_SETOR_PLANTAO = { ...ROTULO_SETOR, AMBULATORIO: 'Ambulatório' };
+export const ROTULO_STATUS_PLANTAO = {
+  PREVISTO: 'Previsto',
+  PRESENTE: 'Em plantão',
+  CONCLUIDO: 'Concluído',
+  AUSENTE: 'Sem entrada',
+};
+export const ROTULO_TIPO_UNIDADE = { HOSPITAL: 'Hospital', UPA: 'UPA', UBS: 'UBS' };
 export const ROTULO_GRAVIDADE = { CRITICO: 'Crítico', ATENCAO: 'Atenção', INFO: 'Informação' };
 
 const digitos = (v) => (v ?? '').replace(/\D/g, '');
@@ -65,6 +95,12 @@ export function formatarTelefone(valor) {
     : `(${ddd}) ${resto}`;
 }
 
+/** 1536 -> "2 KB" ; 2621440 -> "2,5 MB" */
+export function formatarTamanho(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+}
+
 /** "1990-05-15" -> "15/05/1990" (sem converter fuso, que poderia mudar o dia). */
 export function formatarData(iso) {
   if (!iso) return '—';
@@ -78,16 +114,23 @@ export function formatarDataHora(iso) {
 }
 
 export function hojeIso() {
-  const d = new Date();
+  return dataHoraLocal(new Date()).slice(0, 10);
+}
+
+/** Date -> "2026-11-16T15:30" no horário do computador (formato do campo datetime-local). */
+export function dataHoraLocal(d) {
   const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** "2026-11-16T15:30:00" -> "15:30" */
+export function formatarHora(iso) {
+  return iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—';
 }
 
 /** Data e hora de agora no formato do campo datetime-local ("2026-11-16T15:30"). */
 export function agoraIsoLocal() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${hojeIso()}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return dataHoraLocal(new Date());
 }
 
 /** "há 25 min", "há 2 h": quanto tempo passou desde uma data (usado na fila da triagem). */

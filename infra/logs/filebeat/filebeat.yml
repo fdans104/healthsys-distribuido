@@ -1,0 +1,24 @@
+# Filebeat: lê o log (stdout) de cada container do HealthSys e entrega ao Logstash (RNF19).
+# Os serviços não precisam mudar nada: tudo o que aparece em "docker compose logs" vai para o ELK.
+filebeat.inputs:
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+
+processors:
+  # Só os containers do HealthSys (o nome de todos começa com "healthsys" ou com o nome do projeto).
+  - drop_event:
+      when:
+        not:
+          or:
+            - contains: { container.name: "healthsys" }
+            - contains: { container.name: "-service" }
+            - contains: { container.name: "api-gateway" }
+
+output.logstash:
+  hosts: ["logstash:5044"]
+
+logging.level: warning

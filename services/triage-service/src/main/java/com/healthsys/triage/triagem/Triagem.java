@@ -27,6 +27,16 @@ public class Triagem {
     @Column(name = "id_triagem")
     private Integer id;
 
+    @Column(name = "id_unidade", nullable = false, updatable = false)
+    private Integer unidadeId;
+
+    /** Quando o médico chamou o paciente pela primeira vez: é o fim do tempo de espera (relatório). */
+    @Column(name = "atendimento_iniciado_em")
+    private LocalDateTime atendimentoIniciadoEm;
+
+    @Column(name = "avaliada_por_id")
+    private Integer avaliadaPorId;
+
     @Column(name = "id_paciente", nullable = false, updatable = false)
     private Integer pacienteId;
 
@@ -89,6 +99,7 @@ public class Triagem {
 
     public Triagem(Integer pacienteId, String pacienteNome, String queixaPrincipal, Profissional quemAbriu,
                    LocalDateTime agora) {
+        this.unidadeId = quemAbriu.unidadeId();
         this.pacienteId = pacienteId;
         this.pacienteNome = pacienteNome;
         this.queixaPrincipal = queixaPrincipal;
@@ -110,12 +121,17 @@ public class Triagem {
         this.classificacaoRisco = risco;
         this.avaliadaEm = agora;
         this.avaliadaPorNome = enfermeiro.nome();
+        this.avaliadaPorId = enfermeiro.id();
         this.atualizadaEm = agora;
         this.atualizadaPorNome = enfermeiro.nome();
     }
 
     public void mudarStatus(StatusTriagem novo, Profissional quem, LocalDateTime agora) {
         this.status = novo;
+        // Se o paciente voltar à fila e for chamado de novo, vale a primeira chamada.
+        if (novo == StatusTriagem.EM_ATENDIMENTO && atendimentoIniciadoEm == null) {
+            this.atendimentoIniciadoEm = agora;
+        }
         this.atualizadaEm = agora;
         this.atualizadaPorNome = quem.nome();
     }
@@ -139,4 +155,7 @@ public class Triagem {
     public LocalDateTime getAtualizadaEm() { return atualizadaEm; }
     public String getAtualizadaPorNome() { return atualizadaPorNome; }
     public Long getVersao() { return versao; }
+    public Integer getUnidadeId() { return unidadeId; }
+    public LocalDateTime getAtendimentoIniciadoEm() { return atendimentoIniciadoEm; }
+    public Integer getAvaliadaPorId() { return avaliadaPorId; }
 }

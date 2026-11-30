@@ -52,8 +52,8 @@ services:
     ports:
       - "5432:5432"
     volumes:
+      # As tabelas são criadas pelo Flyway do auth-service (db/migration), não por script de init.
       - postgres_auth_data:/var/lib/postgresql/data
-      - ./infra/db/postgres-auth-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth_user -d healthsys_auth"]
       interval: 5s
@@ -74,8 +74,8 @@ services:
     ports:
       - "5433:5432"
     volumes:
+      # As tabelas são criadas pelo Flyway do patient-service (db/migration), não por script de init.
       - postgres_patient_data:/var/lib/postgresql/data
-      - ./infra/db/postgres-patient-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U patient_user -d healthsys_patients"]
       interval: 5s
@@ -127,7 +127,8 @@ services:
       - healthsys-net
 
   # Mensageria: Kafka em modo KRaft (sem ZooKeeper), um único nó para o ambiente de desenvolvimento.
-  # Tópicos: triagem.eventos, prontuario.eventos e monitoramento.eventos (+ os .DLT de mensagens com problema).
+  # Tópicos: paciente.eventos, triagem.eventos, prontuario.eventos e monitoramento.eventos
+  # (+ os .DLT de mensagens com problema).
   kafka:
     image: apache/kafka:3.8.0
     container_name: healthsys-kafka
@@ -198,6 +199,18 @@ services:
     networks:
       - healthsys-net
 
+  # Servidor de e-mail de desenvolvimento: recebe os e-mails do sistema (confirmação de conta e
+  # recuperação de senha) sem enviar nada para fora. Caixa de entrada: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34
+    container_name: healthsys-mailpit
+    restart: always
+    ports:
+      - "8025:8025"   # tela web e API
+      - "1025:1025"   # SMTP
+    networks:
+      - healthsys-net
+
   # Ponto único de entrada da API: roteia, valida o JWT e aplica circuit breaker.
   api-gateway:
     build: ./services/api-gateway
@@ -210,6 +223,7 @@ services:
       RECORD_SERVICE_URL: http://record-service:8083
       TRIAGE_SERVICE_URL: http://triage-service:8084
       NOTIFICATION_SERVICE_URL: http://notification-service:8085
+      NOTIFICATION_WS_URL: ws://notification-service:8085
       MONITORING_SERVICE_URL: http://monitoring-service:8086
     ports:
       - "8080:8080"
@@ -229,28 +243,40 @@ services:
     restart: always
     environment:
       <<: [*auth-db-env, *jwt-env]
+      # E-mails de confirmação de conta e de recuperação de senha (caem no Mailpit).
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      # Endereço do site usado nos links enviados por e-mail.
+      APP_URL: http://localhost:3000
     ports:
       - "8081:8081"
     depends_on:
       postgres-auth:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     networks:
       - healthsys-net
 
   patient-service:
     build: ./services/patient-service
-    container_name: healthsys-patient-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale patient-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
-      <<: [*patient-db-env, *jwt-env]
+      <<: [*patient-db-env, *jwt-env, *kafka-env]
       # Cache distribuído: a ficha do paciente fica guardada no Redis por 10 minutos.
       REDIS_HOST: redis
-    ports:
-      - "8082:8082"
+      # Foto e anexos dos pacientes (ficam no volume abaixo e sobrevivem a reinícios).
+      APP_ARQUIVOS_DIR: /dados/arquivos
+    volumes:
+      - patient-arquivos:/dados/arquivos
     depends_on:
       postgres-patient:
         condition: service_healthy
       redis:
+        condition: service_started
+      kafka:
         condition: service_started
     networks:
       - healthsys-net
@@ -258,14 +284,13 @@ services:
   # Prontuário eletrônico (consultas, exames, medicamentos) no MongoDB (RNF09).
   record-service:
     build: ./services/record-service
-    container_name: healthsys-record-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale record-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
       <<: [*jwt-env, *kafka-env]
       MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_records?authSource=admin
       PATIENT_SERVICE_URL: http://patient-service:8082
-    ports:
-      - "8083:8083"
     depends_on:
       - mongodb
       - patient-service
@@ -273,19 +298,21 @@ services:
     networks:
       - healthsys-net
 
-  # Teletriagem e classificação de risco, com banco próprio.
+  # Atendimento: triagem, classificação de risco e agenda de consultas, com banco próprio.
   triage-service:
     build: ./services/triage-service
-    container_name: healthsys-triage-service
+    # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
+    # (docker compose up -d --scale triage-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
       <<: [*triage-db-env, *jwt-env, *kafka-env]
       PATIENT_SERVICE_URL: http://patient-service:8082
-    ports:
-      - "8084:8084"
+      AUTH_SERVICE_URL: http://auth-service:8081
     depends_on:
       postgres-triage:
         condition: service_healthy
+      auth-service:
+        condition: service_started
       patient-service:
         condition: service_started
       kafka:
@@ -293,7 +320,8 @@ services:
     networks:
       - healthsys-net
 
-  # Notificações assíncronas: consome o Kafka e avisa cada perfil em tempo real (banco próprio no MongoDB).
+  # Notificações assíncronas e mensagens entre profissionais: consome o Kafka e avisa em tempo real
+  # (WebSocket), com banco próprio no MongoDB.
   notification-service:
     build: ./services/notification-service
     container_name: healthsys-notification-service
@@ -301,11 +329,14 @@ services:
     environment:
       <<: [*jwt-env, *kafka-env]
       MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_notifications?authSource=admin
+      # gRPC (RNF04): confere no auth-service quem vai receber uma mensagem entre profissionais (RF17).
+      AUTH_GRPC_ENDERECO: auth-service:9091
     ports:
       - "8085:8085"
     depends_on:
       - mongodb
       - kafka
+      - auth-service
     networks:
       - healthsys-net
 
@@ -359,6 +390,20 @@ services:
     networks:
       - healthsys-net
 
+  # Massa de dados para a demonstração de desempenho (não sobe com o "up"):
+  #     docker compose run --rm --build seed-pacientes
+  seed-pacientes:
+    build: ./infra/seed
+    profiles: [carga]
+    environment:
+      <<: *patient-db-env
+      QUANTIDADE: ${QUANTIDADE:-10000}
+    depends_on:
+      postgres-patient:
+        condition: service_healthy
+    networks:
+      - healthsys-net
+
   redis:
     image: redis:7-alpine
     container_name: healthsys-redis
@@ -404,9 +449,118 @@ services:
     networks:
       - healthsys-net
 
+  # ---------- Logs centralizados: ELK Stack (RNF19) ----------
+  # Não sobem com o "up" comum (pesam ~2 GB). Para ligar:  docker compose --profile logs up -d
+  # Kibana: http://localhost:5601 > Discover > "HealthSys - logs". O Grafana também lê esses logs.
+  # Caminho: container -> Filebeat (lê o stdout) -> Logstash (separa nível, serviço, classe) -> Elasticsearch -> Kibana.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    container_name: healthsys-elasticsearch
+    profiles: [logs]
+    restart: always
+    environment:
+      discovery.type: single-node
+      # Ambiente de desenvolvimento: sem senha. Em produção, ligar a segurança (xpack) e TLS.
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -qv '\"status\":\"red\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - healthsys-net
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.15.3
+    container_name: healthsys-logstash
+    profiles: [logs]
+    restart: always
+    environment:
+      LS_JAVA_OPTS: -Xms256m -Xmx256m
+      XPACK_MONITORING_ENABLED: "false"
+    volumes:
+      - ./infra/logs/logstash/pipeline.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - healthsys-net
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.15.3
+    container_name: healthsys-kibana
+    profiles: [logs]
+    restart: always
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - healthsys-net
+
+  # Cria a visão "HealthSys - logs" no Kibana e termina.
+  kibana-setup:
+    image: curlimages/curl:8.10.1
+    profiles: [logs]
+    entrypoint: ["sh", "/setup.sh"]
+    volumes:
+      - ./infra/logs/kibana-setup.sh:/setup.sh:ro
+    depends_on:
+      - kibana
+    networks:
+      - healthsys-net
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.15.3
+    container_name: healthsys-filebeat
+    profiles: [logs]
+    restart: always
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./infra/logs/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - logstash
+    networks:
+      - healthsys-net
+
+  # ---------- Teste de carga (RNF22) ----------
+  # docker compose --profile carga run --rm k6                       (cenário "carga", 50 usuários)
+  # docker compose --profile carga run --rm -e CENARIO=estresse k6   (até 300 usuários, procura o limite)
+  # Os resultados ficam em testes-carga/resultados/.
+  k6:
+    image: grafana/k6:0.54.0
+    profiles: [carga]
+    # Para conseguir gravar os resultados na pasta testes-carga/resultados do seu computador.
+    user: "0:0"
+    environment:
+      BASE_URL: http://api-gateway:8080
+      CENARIO: ${CENARIO:-carga}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@healthsys.com}
+      ADMIN_SENHA: ${ADMIN_SENHA:-admin123}
+    volumes:
+      - ./testes-carga:/scripts
+    command: ["run", "/scripts/carga.js"]
+    depends_on:
+      - api-gateway
+    networks:
+      - healthsys-net
+
 volumes:
+  elasticsearch_data:
   postgres_auth_data:
   postgres_patient_data:
+  patient-arquivos:
   postgres_triage_data:
   postgres_monitoring_data:
   mongo_data:

@@ -8,7 +8,8 @@ export default defineConfig({
     // Em desenvolvimento (npm run dev), repassa /api para o API Gateway local.
     // Em produção quem faz esse papel é o nginx (ver nginx.conf).
     proxy: {
-      '/api': 'http://localhost:8080',
+      // ws: true repassa também o WebSocket das notificações e mensagens.
+      '/api': { target: 'http://localhost:8080', ws: true },
     },
   },
 });

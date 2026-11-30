@@ -24,3 +24,17 @@ dist/
 Thumbs.db
 *.env
 *.env.local
+
+# Anexos gravados ao rodar o patient-service fora do Docker
+services/patient-service/dados/
+
+# Pacotes de commits recebidos (git bundle)
+*.bundle
+
+# Arquivos de diagnóstico gerados ao depurar (não vão para o repositório)
+diagnostico*.txt
+resultado-*.txt
+
+# Resultados dos testes de carga (cada pessoa gera os seus; anote os números no README)
+testes-carga/resultados/*
+!testes-carga/resultados/.gitkeep

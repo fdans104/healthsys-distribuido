@@ -127,9 +127,14 @@ public class NotificacaoService {
         if (quem.id() != null) {
             alvos.add(Criteria.where("usuarioDestinoId").is(quem.id()));
         }
+        // Avisos antigos não têm unidade: valem a unidade 1 (o null no "in" também casa campo ausente).
+        Criteria unidade = quem.unidadeId() == Profissional.UNIDADE_PADRAO
+                ? Criteria.where("unidadeId").in(quem.unidadeId(), null)
+                : Criteria.where("unidadeId").is(quem.unidadeId());
         alvos.add(new Criteria().andOperator(
                 Criteria.where("usuarioDestinoId").is(null),
-                Criteria.where("perfisDestino").is(quem.perfil())));
+                Criteria.where("perfisDestino").is(quem.perfil()),
+                unidade));
         return new Criteria().orOperator(alvos.toArray(new Criteria[0]));
     }
 

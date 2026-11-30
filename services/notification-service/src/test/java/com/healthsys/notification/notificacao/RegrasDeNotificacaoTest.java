@@ -25,6 +25,22 @@ class RegrasDeNotificacaoTest {
     }
 
     @Test
+    void pacienteCadastradoAvisaARecepcao() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_CRIADO", "{\"id\":1}"), AGORA).orElseThrow();
+
+        assertThat(n.getTitulo()).isEqualTo("Novo paciente cadastrado");
+        assertThat(n.getPerfisDestino()).containsExactly("RECEPCIONISTA");
+        assertThat(n.getMensagem()).contains("Maria Silva");
+        assertThat(n.getSecao()).isEqualTo("pacientes");
+    }
+
+    @Test
+    void edicaoEExclusaoDeCadastroNaoGeramAviso() throws Exception {
+        assertThat(RegrasDeNotificacao.traduzir(evento("PACIENTE_ATUALIZADO", "{}"), AGORA)).isEmpty();
+        assertThat(RegrasDeNotificacao.traduzir(evento("PACIENTE_REMOVIDO", "{}"), AGORA)).isEmpty();
+    }
+
+    @Test
     void pacienteNaTriagemAvisaAEnfermagem() throws Exception {
         Notificacao n = RegrasDeNotificacao.traduzir(
                 evento("TRIAGEM_ABERTA", "{\"queixaPrincipal\":\"Febre\"}"), AGORA).orElseThrow();
@@ -45,9 +61,9 @@ class RegrasDeNotificacaoTest {
 
         assertThat(n.getGravidade()).isEqualTo(Gravidade.CRITICO);
         assertThat(n.getPerfisDestino()).containsExactlyInAnyOrder("MEDICO", "ENFERMEIRO");
-        assertThat(n.destinadaA(99, "MEDICO")).isTrue();
-        assertThat(n.destinadaA(99, "RECEPCIONISTA")).isFalse();
-        assertThat(n.destinadaA(99, "ADMIN")).isFalse();
+        assertThat(n.destinadaA(99, "MEDICO", 1)).isTrue();
+        assertThat(n.destinadaA(99, "RECEPCIONISTA", 1)).isFalse();
+        assertThat(n.destinadaA(99, "ADMIN", 1)).isFalse();
     }
 
     @Test
@@ -75,8 +91,8 @@ class RegrasDeNotificacaoTest {
                 "{\"nome\":\"Hemograma\",\"solicitadoPorId\":7}"), AGORA).orElseThrow();
 
         assertThat(n.getUsuarioDestinoId()).isEqualTo(7);
-        assertThat(n.destinadaA(7, "MEDICO")).isTrue();
-        assertThat(n.destinadaA(8, "MEDICO")).isFalse();
+        assertThat(n.destinadaA(7, "MEDICO", 1)).isTrue();
+        assertThat(n.destinadaA(8, "MEDICO", 1)).isFalse();
         assertThat(n.getGravidade()).isEqualTo(Gravidade.ATENCAO);
     }
 
@@ -100,6 +116,42 @@ class RegrasDeNotificacaoTest {
         assertThat(n.getSecao()).isEqualTo("leitos");
     }
 
+    private static final String DADOS_DA_CONSULTA =
+            "{\"medicoId\":7,\"medicoNome\":\"Dra. Ana\",\"inicio\":\"2026-12-01T14:30\",\"sala\":\"CONS-03\"}";
+
+    @Test
+    void consultaAgendadaAvisaSoOMedicoDela() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("CONSULTA_AGENDADA", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getUsuarioDestinoId()).isEqualTo(7);
+        assertThat(n.destinadaA(7, "MEDICO", 1)).isTrue();
+        assertThat(n.destinadaA(8, "MEDICO", 1)).isFalse();
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva foi agendado para 01/12 às 14:30 na sala CONS-03.");
+        assertThat(n.getGravidade()).isEqualTo(Gravidade.INFO);
+        assertThat(n.getSecao()).isEqualTo("agenda");
+    }
+
+    @Test
+    void pacienteQueChegouAvisaOMedicoEmDestaque() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_CHECKIN", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getUsuarioDestinoId()).isEqualTo(7);
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva chegou para 14:30, sala CONS-03.");
+        assertThat(n.getGravidade()).isEqualTo(Gravidade.ATENCAO);
+    }
+
+    @Test
+    void pacienteQueFaltouAvisaARecepcao() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(evento("PACIENTE_FALTOU", DADOS_DA_CONSULTA), AGORA)
+                .orElseThrow();
+
+        assertThat(n.getPerfisDestino()).containsExactly("RECEPCIONISTA");
+        assertThat(n.getUsuarioDestinoId()).isNull();
+        assertThat(n.getMensagem()).isEqualTo("Maria Silva não compareceu à consulta de 01/12 às 14:30 com Dra. Ana.");
+    }
+
     @Test
     void consultaRegistradaNaoGeraAviso() throws Exception {
         Optional<Notificacao> n = RegrasDeNotificacao.traduzir(evento("CONSULTA_REGISTRADA", "{}"), AGORA);
@@ -121,5 +173,39 @@ class RegrasDeNotificacaoTest {
     void eventoForaDoFormatoEhRecusado() throws Exception {
         assertThatThrownBy(() -> RegrasDeNotificacao.traduzir(MAPPER.readTree("{\"tipo\":\"X\"}"), AGORA))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void avisoDePerfilFicaNaUnidadeDoEvento() throws Exception {
+        var evento = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"eventoId":"ev-u","tipo":"TRIAGEM_ABERTA","unidadeId":2,"pacienteId":1,"pacienteNome":"Maria",
+                 "dados":{"queixaPrincipal":"Febre"}}
+                """);
+
+        Notificacao n = RegrasDeNotificacao.traduzir(evento, java.time.Instant.EPOCH).orElseThrow();
+
+        assertThat(n.getUnidadeId()).isEqualTo(2);
+        assertThat(n.destinadaA(5, "ENFERMEIRO", 2)).isTrue();
+        assertThat(n.destinadaA(5, "ENFERMEIRO", 1)).isFalse();
+    }
+
+    @Test
+    void plantaoAvisaOEscaladoEAusenciaAvisaAEquipe() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        Notificacao atribuido = RegrasDeNotificacao.traduzir(mapper.readTree("""
+                {"eventoId":"ev-p","tipo":"PLANTAO_ATRIBUIDO","unidadeId":1,
+                 "dados":{"profissionalId":7,"setor":"UTI","inicio":"2026-12-01T07:00"}}
+                """), java.time.Instant.EPOCH).orElseThrow();
+        Notificacao ausente = RegrasDeNotificacao.traduzir(mapper.readTree("""
+                {"eventoId":"ev-a","tipo":"PROFISSIONAL_AUSENTE","unidadeId":1,
+                 "dados":{"profissionalNome":"Enf. Bia","setor":"EMERGENCIA","inicio":"2026-12-01T07:00"}}
+                """), java.time.Instant.EPOCH).orElseThrow();
+
+        assertThat(atribuido.getMensagem()).isEqualTo("Você foi escalado(a) para UTI em 01/12 às 07:00.");
+        assertThat(atribuido.destinadaA(7, "MEDICO", 1)).isTrue();
+        assertThat(atribuido.destinadaA(8, "MEDICO", 1)).isFalse();
+        assertThat(ausente.getMensagem()).contains("Emergência", "Enf. Bia");
+        assertThat(ausente.destinadaA(9, "ENFERMEIRO", 1)).isTrue();
+        assertThat(ausente.destinadaA(9, "RECEPCIONISTA", 1)).isFalse();
     }
 }

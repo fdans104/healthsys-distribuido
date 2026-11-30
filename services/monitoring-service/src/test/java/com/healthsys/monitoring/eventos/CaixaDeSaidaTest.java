@@ -65,7 +65,7 @@ class CaixaDeSaidaTest {
     @Test
     void comOKafkaNoArOEventoEEnviadoEMarcado() {
         EventoPendente e = evento("a");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()).thenReturn(List.of(e));
+        when(repository.reservarPendentes()).thenReturn(List.of(e));
         when(kafka.send(anyString(), anyString(), anyString())).thenReturn(CompletableFuture.completedFuture(null));
 
         publicador.publicarPendentes();
@@ -78,7 +78,7 @@ class CaixaDeSaidaTest {
     void comOKafkaForaDoArOEventoContinuaGuardadoEParaNaOrdem() {
         EventoPendente primeiro = evento("a");
         EventoPendente segundo = evento("b");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()).thenReturn(List.of(primeiro, segundo));
+        when(repository.reservarPendentes()).thenReturn(List.of(primeiro, segundo));
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Kafka fora do ar")));
 
@@ -95,7 +95,7 @@ class CaixaDeSaidaTest {
     @Test
     void quandoOKafkaVoltaOsEventosGuardadosSaoEnviados() {
         EventoPendente e = evento("a");
-        when(repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()).thenReturn(List.of(e));
+        when(repository.reservarPendentes()).thenReturn(List.of(e));
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("fora do ar")))
                 .thenReturn(CompletableFuture.completedFuture(null));
@@ -110,7 +110,7 @@ class CaixaDeSaidaTest {
 
     @Test
     void semEventosPendentesNaoChamaOKafka() {
-        when(repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()).thenReturn(List.of());
+        when(repository.reservarPendentes()).thenReturn(List.of());
 
         publicador.publicarPendentes();
 

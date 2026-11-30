@@ -21,6 +21,9 @@ public class Alerta {
     @Column(name = "id_alerta")
     private Integer id;
 
+    @Column(name = "id_unidade", nullable = false, updatable = false)
+    private Integer unidadeId = 1;
+
     @Column(name = "leito_codigo", nullable = false, length = 20)
     private String leitoCodigo;
 
@@ -77,6 +80,14 @@ public class Alerta {
         this.reconhecidoEm = agora;
         this.reconhecidoPorNome = quem;
     }
+
+    /** Chamado na criação: o alerta é da unidade do leito. */
+    public Alerta daUnidade(Integer unidadeId) {
+        this.unidadeId = unidadeId;
+        return this;
+    }
+
+    public Integer getUnidadeId() { return unidadeId; }
 
     public boolean ativo() {
         return reconhecidoEm == null;

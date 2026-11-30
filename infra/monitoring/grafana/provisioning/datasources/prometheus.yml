@@ -8,3 +8,17 @@ datasources:
   url: http://prometheus:9090
   isDefault: true
   editable: false
+
+# RNF20: logs no mesmo lugar das métricas. Só funciona com o ELK ligado (docker compose --profile logs up -d);
+# sem ele, a fonte aparece como indisponível e o resto do Grafana segue normal.
+- name: Logs (Elasticsearch)
+  uid: logs
+  type: elasticsearch
+  access: proxy
+  url: http://elasticsearch:9200
+  editable: false
+  jsonData:
+    index: 'healthsys-logs-*'
+    timeField: '@timestamp'
+    logMessageField: message
+    logLevelField: nivel

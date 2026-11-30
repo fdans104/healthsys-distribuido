@@ -35,7 +35,7 @@ export default function AbaAlergias({ pacienteId, perfil, mostrarAviso, setErro 
     try {
       const nova = await fichaApi.registrarAlergia(pacienteId, { descricao });
       setDescricao('');
-      mostrarAviso(`Alergia a ${nova.descricao} registrada.`);
+      mostrarAviso(`Alergia a ${nova.descricao} registrada${nova.pendenteSincronizacao ? ' (sem conexão: guardada neste computador, será enviada quando a conexão voltar)' : ''}.`);
       await carregar();
     } catch (err) {
       setErrosCampo(err.campos || {});

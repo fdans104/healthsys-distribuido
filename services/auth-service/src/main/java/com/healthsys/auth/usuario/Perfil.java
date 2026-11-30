@@ -11,5 +11,14 @@ public enum Perfil {
     ADMIN,
     RECEPCIONISTA,
     MEDICO,
-    ENFERMEIRO
+    ENFERMEIRO;
+
+    /** Conselho profissional do perfil (CRM ou COREN); nulo para quem não é profissional de saúde. */
+    public String conselho() {
+        return switch (this) {
+            case MEDICO -> "CRM";
+            case ENFERMEIRO -> "COREN";
+            default -> null;
+        };
+    }
 }

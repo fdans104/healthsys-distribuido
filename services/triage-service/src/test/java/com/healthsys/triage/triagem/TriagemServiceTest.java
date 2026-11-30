@@ -86,7 +86,7 @@ class TriagemServiceTest {
 
     @Test
     void naoAbreSegundaTriagemParaQuemJaEstaNaFila() {
-        when(repository.existsByPacienteIdAndStatusIn(eq(1), anyCollection())).thenReturn(true);
+        when(repository.existsByUnidadeIdAndPacienteIdAndStatusIn(eq(1), eq(1), anyCollection())).thenReturn(true);
 
         assertThatThrownBy(() -> service.abrir(new AberturaRequest(1, "Febre"), RECEPCAO, TOKEN))
                 .isInstanceOf(RegraNegocioException.class);
@@ -188,9 +188,9 @@ class TriagemServiceTest {
         Triagem semRisco = triagem(StatusTriagem.PENDENTE, null, 0);
         Triagem atendendo = triagem(StatusTriagem.EM_ATENDIMENTO, ClassificacaoRisco.MEDIO, 0);
         Triagem encerrada = triagem(StatusTriagem.FINALIZADA, ClassificacaoRisco.ALTO, 0);
-        when(repository.findAll()).thenReturn(List.of(baixo, encerrada, critico, atendendo, semRisco));
+        when(repository.findByUnidadeId(1)).thenReturn(List.of(baixo, encerrada, critico, atendendo, semRisco));
 
-        List<TriagemResponse> fila = service.listar(null, null);
+        List<TriagemResponse> fila = service.listar(null, null, 1);
 
         assertThat(fila).extracting(TriagemResponse::classificacaoRisco).containsExactly(
                 ClassificacaoRisco.MEDIO, null, ClassificacaoRisco.CRITICO, ClassificacaoRisco.BAIXO, ClassificacaoRisco.ALTO);

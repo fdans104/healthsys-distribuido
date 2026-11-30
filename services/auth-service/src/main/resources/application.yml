@@ -10,11 +10,33 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:healthsys_auth}
     username: ${DB_USER:auth_user}
     password: ${DB_PASSWORD:auth_pass}
+  # Esquema do banco versionado pelo Flyway (src/main/resources/db/migration/V<n>__descricao.sql).
+  # baseline-version 0: num banco criado antes do Flyway, o V1 (idempotente) roda mesmo assim.
+  sql:
+    init:
+      mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
   jpa:
     hibernate:
-      # O schema é criado pelo init.sql; o Hibernate só confere se a entidade bate com a tabela.
+      # O esquema é criado pelo Flyway; o Hibernate só confere se as entidades batem com as tabelas.
       ddl-auto: validate
     open-in-view: false
+  # SMTP para os e-mails do sistema. No docker-compose aponta para o Mailpit (http://localhost:8025),
+  # que guarda as mensagens sem enviá-las para fora.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          # Se o servidor de e-mail estiver fora, desiste rápido (o cadastro não fica travado).
+          connectiontimeout: 3000
+          timeout: 3000
+          writetimeout: 3000
 
 # Token JWT (HS256). O MESMO segredo é configurado no api-gateway e no patient-service,
 # que validam o token sozinhos, sem precisar consultar este serviço a cada requisição.
@@ -27,12 +49,28 @@ healthsys:
   admin:
     email: ${ADMIN_EMAIL:admin@healthsys.com}
     senha: ${ADMIN_SENHA:admin123}
+  # Endereço do site, usado nos links dos e-mails (ex.: http://localhost:3000/redefinir-senha?token=...).
+  url-publica: ${APP_URL:http://localhost:3000}
+  # Porta do servidor gRPC (RNF04): os outros microsserviços consultam os profissionais por aqui.
+  grpc:
+    porta: ${GRPC_PORT:9091}
+  conta:
+    # true: a conta só faz login depois de confirmar o e-mail. false: desliga a exigência (ex.: testes).
+    exigir-email-verificado: ${EXIGIR_EMAIL_VERIFICADO:true}
+    validade-verificacao-horas: 24
+    validade-recuperacao-minutos: 30
+  email:
+    remetente: ${MAIL_FROM:HealthSys <nao-responda@healthsys.com>}
 
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
 management:
+  health:
+    # O e-mail é acessório: o serviço continua saudável (e fazendo login) com o Mailpit fora do ar.
+    mail:
+      enabled: false
   metrics:
     distribution:
       # Permite calcular o tempo de resposta (percentil 95) no Grafana.

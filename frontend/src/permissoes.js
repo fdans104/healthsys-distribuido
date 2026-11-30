@@ -10,10 +10,17 @@ export const podeCadastrarPaciente = (perfil) => perfil === 'RECEPCIONISTA';
 // Só um cadastro feito por engano pode ser excluído (o servidor recusa se já houver prontuário).
 export const podeExcluirPaciente = (perfil) => perfil === 'ADMIN';
 
+// Foto e documentos: quem atende o paciente. Laudo é dado clínico.
+export const podeVerAnexos = (perfil) => ['RECEPCIONISTA', 'MEDICO', 'ENFERMEIRO'].includes(perfil);
+export const podeEnviarLaudo = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+
 // Dado clínico é sigiloso: só médicos e enfermeiros veem o histórico.
 export const podeVerClinico = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 
-export const podeRegistrarAtendimento = (perfil) => perfil === 'MEDICO';
+// O médico registra consulta, retorno, urgência e emergência; o enfermeiro, o atendimento de enfermagem.
+export const podeRegistrarAtendimento = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+export const tiposDeAtendimentoDoPerfil = (perfil) =>
+  perfil === 'ENFERMEIRO' ? ['ENFERMAGEM'] : ['CONSULTA', 'RETORNO', 'URGENCIA', 'EMERGENCIA'];
 export const podeRegistrarVacina = (perfil) => perfil === 'ENFERMEIRO';
 export const podeRegistrarAlergia = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 
@@ -32,6 +39,19 @@ export const podeCancelarTriagem = (perfil) => podeVerTriagens(perfil);
 // A recepção acompanha a fila, mas não vê sintomas nem sinais vitais.
 export const podeVerDadosDaTriagem = (perfil) => perfil === 'ENFERMEIRO' || perfil === 'MEDICO';
 
+// Agenda (triage-service): a recepção marca, cancela e faz o check-in; o médico vê as dele e conclui.
+export const podeVerAgenda = (perfil) => perfil === 'RECEPCIONISTA' || perfil === 'MEDICO';
+export const podeAgendar = (perfil) => perfil === 'RECEPCIONISTA';
+export const podeConcluirConsulta = (perfil) => perfil === 'MEDICO';
+
+// Escala de plantão: todos veem; o administrador escala; médico e enfermagem registram a própria presença.
+export const podeEscalar = (perfil) => perfil === 'ADMIN';
+export const temPlantao = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+
+// Relatórios: só números agregados. Plantões e presença da equipe é assunto do administrador.
+export const podeVerRelatorios = (perfil) => perfil === 'ADMIN' || perfil === 'MEDICO';
+export const podeVerRelatorioDePlantoes = (perfil) => perfil === 'ADMIN';
+
 // Leitos (monitoring-service): todos veem a ocupação; o administrador cuida da estrutura (cadastrar/remover leitos),
 // médico e enfermagem internam e dão alta, a enfermagem confirma a higienização.
 export const podeVerLeitos = () => true;
@@ -43,3 +63,6 @@ export const podeMonitorar = (perfil) => perfil === 'MEDICO' || perfil === 'ENFE
 // O administrador não recebe avisos clínicos.
 export const recebeNotificacoes = (perfil) => perfil !== 'ADMIN';
 
+
+// Comunicação entre profissionais (RF17, RN42/RN43): só quem já tem acesso a dado clínico.
+export const podeTrocarMensagens = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';

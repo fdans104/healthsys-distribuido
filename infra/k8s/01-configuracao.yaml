@@ -1,0 +1,37 @@
+# Configuração comum a todos os serviços. Senhas e o segredo do JWT ficam no Secret (abaixo).
+# Em produção, o Secret viria de um cofre (AWS Secrets Manager, Azure Key Vault...) e não do repositório.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: healthsys-config
+  namespace: healthsys
+data:
+  TZ: America/Sao_Paulo
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  # Endereços pelo NOME do serviço (DNS do Kubernetes), nunca por IP fixo (RNF08).
+  PATIENT_SERVICE_URL: http://patient-service:8082
+  AUTH_SERVICE_URL: http://auth-service:8081
+  AUTH_GRPC_ENDERECO: auth-service:9091
+  REDIS_HOST: redis
+  MQTT_URL: tcp://mosquitto:1883
+  MAIL_HOST: mailpit
+  MAIL_PORT: "1025"
+  APP_URL: http://localhost:3000
+  # A JVM usa até 75% da memória do container (o limite definido em "resources").
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: healthsys-segredos
+  namespace: healthsys
+type: Opaque
+stringData:
+  JWT_SECRET: healthsys-dev-secret-troque-em-producao-0123456789
+  AUTH_DB_PASSWORD: auth_pass
+  PATIENT_DB_PASSWORD: patient_pass
+  TRIAGE_DB_PASSWORD: triage_pass
+  MONITORING_DB_PASSWORD: monitoring_pass
+  MONGO_PASSWORD: mongopass
+  RECORDS_MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_records?authSource=admin
+  NOTIFICATIONS_MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_notifications?authSource=admin

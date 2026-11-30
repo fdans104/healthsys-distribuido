@@ -1,0 +1,34 @@
+# RNF08: o API Gateway (Spring Cloud Kubernetes) consulta a API do Kubernetes para descobrir os pods prontos
+# de cada serviço. Esta conta tem permissão SÓ de leitura, e só dentro do namespace healthsys.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-gateway
+  namespace: healthsys
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: descoberta-de-servicos
+  namespace: healthsys
+rules:
+  - apiGroups: [""]
+    resources: ["services", "endpoints", "pods", "configmaps"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: api-gateway-descoberta
+  namespace: healthsys
+subjects:
+  - kind: ServiceAccount
+    name: api-gateway
+    namespace: healthsys
+roleRef:
+  kind: Role
+  name: descoberta-de-servicos
+  apiGroup: rbac.authorization.k8s.io

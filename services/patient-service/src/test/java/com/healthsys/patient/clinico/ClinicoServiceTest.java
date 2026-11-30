@@ -7,6 +7,7 @@ import com.healthsys.patient.clinico.dto.AtendimentoResponse;
 import com.healthsys.patient.clinico.dto.HistoricoItem;
 import com.healthsys.patient.clinico.dto.VacinaRequest;
 import com.healthsys.patient.clinico.dto.VacinaResponse;
+import com.healthsys.patient.exception.AcaoNaoPermitidaException;
 import com.healthsys.patient.exception.RecursoNaoEncontradoException;
 import com.healthsys.patient.paciente.PacienteRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,6 +81,29 @@ class ClinicoServiceTest {
         assertThat(resp.tipo()).isEqualTo(TipoAtendimento.CONSULTA);
         assertThat(resp.data()).isEqualTo(quando);
         assertThat(resp.observacoes()).isEqualTo("Dor de cabeça há 3 dias.");
+    }
+
+    @Test
+    void enfermeiroRegistraAtendimentoDeEnfermagem() {
+        LocalDateTime quando = LocalDateTime.of(2026, 11, 10, 10, 0);
+        AtendimentoResponse resp = service.registrarAtendimento(1,
+                new AtendimentoRequest(TipoAtendimento.ENFERMAGEM, quando, "Curativo na perna esquerda."), ENF_BRUNO);
+
+        assertThat(resp.tipo()).isEqualTo(TipoAtendimento.ENFERMAGEM);
+        assertThat(resp.registradoPorPerfil()).isEqualTo("ENFERMEIRO");
+    }
+
+    @Test
+    void cadaPerfilRegistraSoOSeuTipoDeAtendimento() {
+        LocalDateTime quando = LocalDateTime.of(2026, 11, 10, 10, 0);
+
+        assertThatThrownBy(() -> service.registrarAtendimento(1,
+                new AtendimentoRequest(TipoAtendimento.CONSULTA, quando, null), ENF_BRUNO))
+                .isInstanceOf(AcaoNaoPermitidaException.class);
+        assertThatThrownBy(() -> service.registrarAtendimento(1,
+                new AtendimentoRequest(TipoAtendimento.ENFERMAGEM, quando, null), DRA_ANA))
+                .isInstanceOf(AcaoNaoPermitidaException.class);
+        verify(atendimentos, never()).save(any());
     }
 
     @Test

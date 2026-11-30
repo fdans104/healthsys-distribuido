@@ -20,6 +20,9 @@ public class Exame {
     @Indexed
     private Integer pacienteId;
 
+    /** Unidade onde o registro foi feito; nulo nos anteriores à multiunidade (valem a unidade 1). */
+    private Integer unidadeId;
+
     /** Nome do paciente no momento do registro (usado nas notificações). */
     private String pacienteNome;
 
@@ -53,6 +56,7 @@ public class Exame {
         this.solicitadoEm = agora;
         this.solicitadoPorId = medico.id();
         this.solicitadoPorNome = medico.nome();
+        this.unidadeId = medico.unidadeId();
         this.solicitadoPorPerfil = medico.perfil();
     }
 
@@ -74,6 +78,7 @@ public class Exame {
 
     public String getId() { return id; }
     public Integer getPacienteId() { return pacienteId; }
+    public Integer getUnidadeId() { return unidadeId; }
     public String getPacienteNome() { return pacienteNome; }
     public String getNome() { return nome; }
     public TipoExame getTipo() { return tipo; }

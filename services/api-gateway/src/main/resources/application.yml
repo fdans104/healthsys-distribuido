@@ -5,7 +5,17 @@ spring:
   application:
     name: api-gateway
   cloud:
+    # RNF08: no Kubernetes as rotas usam "lb://<serviço>" (ver infra/k8s): o Spring Cloud Kubernetes lista
+    # os pods PRONTOS de cada serviço (readiness) e o gateway alterna entre eles. Instância que falha no
+    # health check sai da lista sozinha. Fora do Kubernetes isso fica desligado (rotas com http://).
+    kubernetes:
+      loadbalancer:
+        mode: POD
     gateway:
+      # Renova as conexões de tempos em tempos: com réplicas (--scale), as novas passam a receber chamadas.
+      httpclient:
+        pool:
+          max-life-time: 30s
       default-filters:
         # Repassa o Host original (ex.: localhost:3000), para o header Location das respostas 201 apontar para o endereço público.
         - PreserveHostHeader
@@ -14,7 +24,7 @@ spring:
         - id: auth-service
           uri: ${AUTH_SERVICE_URL:http://localhost:8081}
           predicates:
-            - Path=/api/v1/auth/**,/api/v1/usuarios/**
+            - Path=/api/v1/auth/**,/api/v1/usuarios/**,/api/v1/profissionais,/api/v1/profissionais/**,/api/v1/unidades,/api/v1/unidades/**
           filters:
             - name: CircuitBreaker
               args:
@@ -41,14 +51,22 @@ spring:
         - id: triage-service
           uri: ${TRIAGE_SERVICE_URL:http://localhost:8084}
           predicates:
-            - Path=/api/v1/triagens,/api/v1/triagens/**
+            - Path=/api/v1/triagens,/api/v1/triagens/**,/api/v1/agenda/**
           filters:
             - name: CircuitBreaker
               args:
                 name: triageService
 
-        # Canal em tempo real (SSE): conexão longa, por isso fica SEM o circuit breaker (que cortaria em 10 s).
-        # Precisa vir antes da rota geral de notificações.
+        # Canal em tempo real por WebSocket (RNF06). O gateway repassa o "upgrade" da conexão (ws://).
+        # O token vai na primeira mensagem da conexão e é validado pelo notification-service.
+        # Conexão longa: SEM circuit breaker. Precisa vir antes da rota geral de notificações.
+        - id: notification-service-ws
+          uri: ${NOTIFICATION_WS_URL:ws://localhost:8085}
+          predicates:
+            - Path=/api/v1/notificacoes/ws
+
+        # Canal em tempo real (SSE, plano B do WebSocket): conexão longa, por isso fica SEM o circuit breaker
+        # (que cortaria em 10 s). Precisa vir antes da rota geral de notificações.
         - id: notification-service-stream
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
           predicates:
@@ -57,7 +75,7 @@ spring:
         - id: notification-service
           uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
           predicates:
-            - Path=/api/v1/notificacoes,/api/v1/notificacoes/**
+            - Path=/api/v1/notificacoes,/api/v1/notificacoes/**,/api/v1/mensagens,/api/v1/mensagens/**
           filters:
             - name: CircuitBreaker
               args:

@@ -357,6 +357,12 @@ export const prontuarioApi = {
     requisicao(`${PRONTUARIOS}/${pacienteId}/medicamentos/${medicamentoId}/suspensao`, json('PUT', dados)),
 };
 
+// LGPD: registro de acessos (só ADMIN). Cada serviço guarda o registro dos dados que ele mesmo guarda.
+export const acessosApi = {
+  doCadastro: (pacienteId) => requisicao(`${PACIENTES}/${pacienteId}/acessos`),
+  doProntuario: (pacienteId) => requisicao(`${PRONTUARIOS}/${pacienteId}/acessos`),
+};
+
 // Teletriagem (triage-service): fila do pronto-atendimento.
 const TRIAGENS = '/api/v1/triagens';
 export const triagemApi = {

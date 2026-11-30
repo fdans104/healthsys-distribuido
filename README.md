@@ -436,7 +436,7 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 | Método | Rota | Acesso | Descrição | Sucesso | Erros |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/pacientes` | RECEPCIONISTA | Cadastra um paciente | `201` + header `Location` | `400`, `409` CPF já cadastrado |
-| `GET` | `/api/v1/pacientes?busca=&page=0&size=20&sort=nome,asc` | Todos os perfis | Uma página da lista; `busca` filtra por trecho do nome ou início do CPF | `200` | - |
+| `GET` | `/api/v1/pacientes?busca=&page=0&size=20&sort=nome,asc` | Todos os perfis | Uma página da lista; `busca` filtra por trecho do nome ou pelo CPF **completo** | `200` | - |
 | `GET` | `/api/v1/pacientes/{id}` | Todos os perfis | Busca um paciente | `200` | `404` |
 | `PUT` | `/api/v1/pacientes/{id}` | RECEPCIONISTA | Atualiza um paciente | `200` | `400`, `404`, `409` |
 | `DELETE` | `/api/v1/pacientes/{id}` | ADMIN | Remove um cadastro sem registros clínicos | `204` | `403`, `404`, `409` paciente com prontuário ou laudo |
@@ -462,7 +462,7 @@ A lista é paginada (a primeira página é a `0`):
 ```
 
 - Obrigatórios: `nome`, `cpf`, `dataNascimento` (formato `AAAA-MM-DD`, não pode estar no futuro) e `sexo` (`M`, `F` ou `O`).
-- O CPF é aceito com ou sem pontuação, tem os dígitos verificadores conferidos, é gravado só com números e deve ser único.
+- O CPF é aceito com ou sem pontuação, tem os dígitos verificadores conferidos e deve ser único. No banco ele fica **cifrado** (ver [Proteção de dados (LGPD)](#-proteção-de-dados-lgpd)), por isso a busca por CPF precisa dos 11 dígitos.
 - A resposta inclui a `idade`, calculada a partir da data de nascimento, e a `versao` do registro.
 - `GET /api/v1/pacientes/{id}` usa **cache distribuído no Redis** (10 minutos, descartado ao editar). Os outros serviços consultam o paciente a cada registro, então o cache tira carga do banco. Se o Redis cair, a leitura vai direto ao PostgreSQL.
 - No `PUT`, envie de volta a `versao` recebida. Se outra pessoa salvou o paciente antes, a API responde `409` e nada é gravado (RN54).
@@ -483,6 +483,28 @@ A lista é paginada (a primeira página é a `0`):
 - **Laudo** é dado clínico: só médico e enfermeiro enviam, listam e baixam.
 - O arquivo é gravado no volume Docker `patient-arquivos` com um nome gerado pelo servidor; o banco guarda nome original, tipo, tamanho, SHA-256 e quem enviou.
 - Todo PDF tem no rodapé quem gerou, quando, e o aviso de dados pessoais sensíveis (LGPD).
+
+### 🔏 Proteção de dados (LGPD)
+
+**CPF cifrado no banco.** O `patient-service` grava o CPF com **AES-256-GCM** (coluna `cpf_cifrado`, IV aleatório a cada gravação) e um **índice HMAC-SHA256** (coluna `cpf_indice`, `UNIQUE`). O índice permite buscar pelo CPF completo e impedir CPF repetido sem decifrar a tabela; quem copiar o banco ou um backup não lê o CPF de ninguém. A API continua devolvendo o CPF normal para quem tem acesso.
+
+- As duas chaves saem do segredo `CPF_SEGREDO` (mínimo 32 caracteres; o docker-compose tem um valor de desenvolvimento). **Se ele mudar, os CPFs já gravados não podem mais ser lidos**: em produção, guarde-o num cofre de segredos.
+- Bancos antigos são convertidos sozinhos pela migração `V6__cifrar_cpf` (Flyway em Java): cifra o CPF de quem já existe e apaga a coluna em texto puro.
+- O script de carga (`seed-pacientes`) usa o mesmo esquema e o mesmo segredo.
+
+**Registro de acessos.** Toda leitura de dados de um paciente fica registrada: quem (id, nome e perfil do token), quando, o quê, de qual IP e se foi **permitida ou bloqueada** (`403`). Cada serviço registra os acessos aos dados que ele mesmo guarda:
+
+| Serviço | Onde fica | O que é registrado |
+| :--- | :--- | :--- |
+| `patient-service` | tabela `acessos` (PostgreSQL, migração `V7`) | Dados cadastrais (`GET /pacientes/{id}`), ficha clínica (histórico, alergias, vacinas, atendimentos), ficha em PDF, foto e documentos |
+| `record-service` | coleção `acessos` (MongoDB) | Prontuário (consultas, exames, medicamentos) e prontuário em PDF |
+
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/pacientes/{id}/acessos` | ADMIN | Os 200 acessos mais recentes ao cadastro, à ficha clínica e aos documentos |
+| `GET` | `/api/v1/prontuarios/{id}/acessos` | ADMIN | Os 200 acessos mais recentes ao prontuário |
+
+Na tela: ficha do paciente → aba **Acessos** (só o administrador), com as duas listas juntas e o filtro "Só bloqueados". O registro é feito por um filtro dentro do Spring Security (`FiltroDeAuditoria`), depois da leitura do token e antes da checagem de perfil; por isso as tentativas bloqueadas também entram. A lista e a busca de pacientes não são registradas (não abrem um paciente específico).
 
 ### 📋 Ficha clínica (`patient-service`, só MEDICO e ENFERMEIRO)
 

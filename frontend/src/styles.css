@@ -12,6 +12,9 @@
   --erro-fundo: #fdecea;
   --erro-texto: #a1261b;
   --raio: 10px;
+  --serie-1: #2a78d6;
+  --serie-2: #eb6834;
+  --serie-3: #1baf7a;
   color-scheme: light dark;
 }
 
@@ -29,6 +32,9 @@
     --ok-texto: #7fdca5;
     --erro-fundo: #3a1714;
     --erro-texto: #ffa59c;
+    --serie-1: #3987e5;
+    --serie-2: #d95926;
+    --serie-3: #199e70;
   }
 }
 
@@ -441,4 +447,38 @@ code { font-size: 13px; }
   body:has(.comprovante) .modal { background: #fff; }
   body:has(.comprovante) .dados-linha dt,
   body:has(.comprovante) .linha-secundaria { color: #333; }
+}
+
+/* Unidade no cabeçalho e blocos abaixo das duas colunas */
+.etiqueta-unidade { color: var(--texto-suave); white-space: nowrap; }
+.abaixo { margin-top: 20px; }
+
+/* Escala de plantão */
+.legenda-plantao-previsto, .plantao-previsto { --cor-consulta: #0f766e; }
+.legenda-plantao-presente, .plantao-presente { --cor-consulta: #1c7ed6; }
+.legenda-plantao-concluido, .plantao-concluido { --cor-consulta: #2b8a3e; }
+.legenda-plantao-ausente, .plantao-ausente { --cor-consulta: #c92a2a; }
+
+/* Relatórios */
+.indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 8px 0; }
+.indicador { border: 1px solid var(--borda); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; }
+.indicador-valor { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 0 20px; }
+.grafico { margin: 0 0 12px; min-width: 0; }
+.relatorio-atualizando { opacity: .55; }
+
+/* "Imprimir / PDF" dos relatórios: sem menu nem botões, em cores claras. */
+@media print {
+  .pagina:has(.relatorios) .topo,
+  .relatorios .nao-imprimir { display: none !important; }
+  .pagina:has(.relatorios) { max-width: none; padding: 0; }
+  .relatorios.imprimindo-um .relatorio:not(.imprimir-este) { display: none; }
+  .relatorios { display: block; }
+  .relatorios > .cartao { border: none; margin-bottom: 12px; padding: 0; }
+  .relatorio .grafico, .relatorio .tabela tr, .indicadores { break-inside: avoid; }
+  :root:has(.relatorios) {
+    --fundo: #fff; --cartao: #fff; --texto: #000; --texto-suave: #333; --borda: #bbb;
+    --serie-1: #2a78d6; --serie-2: #eb6834; --serie-3: #1baf7a;
+  }
+  body:has(.relatorios) { background: #fff; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

@@ -28,6 +28,9 @@ public class Agendamento {
     @Column(name = "id_agendamento")
     private Integer id;
 
+    @Column(name = "id_unidade", nullable = false, updatable = false)
+    private Integer unidadeId;
+
     @Column(name = "id_paciente", nullable = false, updatable = false)
     private Integer pacienteId;
 
@@ -90,6 +93,7 @@ public class Agendamento {
     public Agendamento(Integer pacienteId, String pacienteNome, Integer medicoId, String medicoNome,
                        String especialidade, String sala, LocalDateTime inicio, LocalDateTime fim,
                        String codigoCheckin, Profissional quemMarcou, LocalDateTime agora) {
+        this.unidadeId = quemMarcou.unidadeId();
         this.pacienteId = pacienteId;
         this.pacienteNome = pacienteNome;
         this.medicoId = medicoId;
@@ -143,4 +147,5 @@ public class Agendamento {
     public String getMotivoCancelamento() { return motivoCancelamento; }
     public String getCriadoPorNome() { return criadoPorNome; }
     public Long getVersao() { return versao; }
+    public Integer getUnidadeId() { return unidadeId; }
 }

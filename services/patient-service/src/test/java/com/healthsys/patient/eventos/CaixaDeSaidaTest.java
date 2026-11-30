@@ -54,7 +54,7 @@ class CaixaDeSaidaTest {
     @Test
     void comOKafkaForaDoArOEventoContinuaGuardado() {
         EventoPendente e = new EventoPendente("a", RegistroDeEventos.TOPICO, "1", "{}", Instant.now());
-        when(repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()).thenReturn(List.of(e));
+        when(repository.reservarPendentes()).thenReturn(List.of(e));
         when(kafka.send(anyString(), anyString(), anyString()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Kafka fora do ar")));
 

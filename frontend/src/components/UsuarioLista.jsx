@@ -10,7 +10,7 @@ export default function UsuarioLista({ usuarios, carregando, idLogado, onEditar,
         <thead>
           <tr>
             <th>Usuário</th>
-            <th>Perfil</th>
+            <th>Perfil e unidade</th>
             <th>Registro</th>
             <th aria-label="Ações"></th>
           </tr>
@@ -26,7 +26,10 @@ export default function UsuarioLista({ usuarios, carregando, idLogado, onEditar,
                   {!u.emailVerificado && <span className="etiqueta etiqueta-pendente">Confirmação pendente</span>}
                 </div>
               </td>
-              <td><span className={`etiqueta etiqueta-${u.perfil.toLowerCase()}`}>{ROTULO_PERFIL[u.perfil] ?? u.perfil}</span></td>
+              <td>
+                <span className={`etiqueta etiqueta-${u.perfil.toLowerCase()}`}>{ROTULO_PERFIL[u.perfil] ?? u.perfil}</span>
+                {u.unidadeNome && <div className="linha-secundaria">{u.unidadeNome}</div>}
+              </td>
               <td>
                 {u.registroProfissional ? (
                   <>

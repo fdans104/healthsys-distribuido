@@ -41,6 +41,14 @@ export const podeVerAgenda = (perfil) => perfil === 'RECEPCIONISTA' || perfil ==
 export const podeAgendar = (perfil) => perfil === 'RECEPCIONISTA';
 export const podeConcluirConsulta = (perfil) => perfil === 'MEDICO';
 
+// Escala de plantão: todos veem; o administrador escala; médico e enfermagem registram a própria presença.
+export const podeEscalar = (perfil) => perfil === 'ADMIN';
+export const temPlantao = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
+
+// Relatórios: só números agregados. Plantões e presença da equipe é assunto do administrador.
+export const podeVerRelatorios = (perfil) => perfil === 'ADMIN' || perfil === 'MEDICO';
+export const podeVerRelatorioDePlantoes = (perfil) => perfil === 'ADMIN';
+
 // Leitos (monitoring-service): todos veem a ocupação; o administrador cuida da estrutura (cadastrar/remover leitos),
 // médico e enfermagem internam e dão alta, a enfermagem confirma a higienização.
 export const podeVerLeitos = () => true;

@@ -20,6 +20,9 @@ public class Medicamento {
     @Indexed
     private Integer pacienteId;
 
+    /** Unidade onde o registro foi feito; nulo nos anteriores à multiunidade (valem a unidade 1). */
+    private Integer unidadeId;
+
     /** Nome do paciente no momento do registro (usado nas notificações). */
     private String pacienteNome;
 
@@ -60,6 +63,7 @@ public class Medicamento {
         this.prescritoEm = agora;
         this.prescritoPorId = medico.id();
         this.prescritoPorNome = medico.nome();
+        this.unidadeId = medico.unidadeId();
         this.prescritoPorPerfil = medico.perfil();
     }
 
@@ -77,6 +81,7 @@ public class Medicamento {
 
     public String getId() { return id; }
     public Integer getPacienteId() { return pacienteId; }
+    public Integer getUnidadeId() { return unidadeId; }
     public String getPacienteNome() { return pacienteNome; }
     public String getNome() { return nome; }
     public String getDosagem() { return dosagem; }

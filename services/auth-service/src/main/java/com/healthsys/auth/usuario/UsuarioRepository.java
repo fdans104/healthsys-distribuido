@@ -21,4 +21,8 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
                                                                        String registroProfissional, Integer id);
 
     List<Usuario> findByAtivoTrueAndPerfilInOrderByNomeAsc(Collection<Perfil> perfis);
+
+    boolean existsByUnidadeId(Integer unidadeId);
+
+    boolean existsByUnidadeIdAndAtivoTrue(Integer unidadeId);
 }

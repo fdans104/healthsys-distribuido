@@ -18,12 +18,17 @@ import java.util.concurrent.TimeUnit;
  * - Envia um de cada vez, na ordem; só marca como enviado depois que o Kafka confirma.
  * - Se o Kafka não responder, para e tenta de novo na próxima rodada (o evento continua guardado).
  * - Entrega "pelo menos uma vez": quem consome ignora repetidos pelo eventoId.
+ * - Com várias réplicas, cada evento é reservado antes do envio (ver ReservaDeEventosImpl).
  * A métrica healthsys_eventos_pendentes (Prometheus/Grafana) mostra quantos estão esperando.
  */
 @Component
 public class PublicadorDeEventos {
 
     private static final Logger log = LoggerFactory.getLogger(PublicadorDeEventos.class);
+
+    private static final int LOTE = 50;
+    /** Bem mais que o tempo máximo de um envio. */
+    private static final Duration RESERVA = Duration.ofSeconds(30);
 
     private final EventoPendenteRepository repository;
     private final KafkaTemplate<String, String> kafka;
@@ -42,7 +47,12 @@ public class PublicadorDeEventos {
 
     @Scheduled(fixedDelayString = "${eventos.intervalo-ms:2000}", initialDelayString = "${eventos.atraso-inicial-ms:5000}")
     public void publicarPendentes() {
-        for (EventoPendente evento : repository.findTop50ByEnviadoEmIsNullOrderByCriadoEmAsc()) {
+        for (int enviados = 0; enviados < LOTE; enviados++) {
+            Instant agora = Instant.now();
+            EventoPendente evento = repository.reservarProximo(agora, agora.plus(RESERVA)).orElse(null);
+            if (evento == null) {
+                return;
+            }
             try {
                 kafka.send(evento.getTopico(), evento.getChave(), evento.getPayload())
                         .get(timeoutEnvioMs, TimeUnit.MILLISECONDS);

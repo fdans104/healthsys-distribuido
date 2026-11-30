@@ -16,6 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * - Consultar o prontuário: MEDICO e ENFERMEIRO.
  * - Registrar consulta, solicitar exame, prescrever e suspender medicamento: MEDICO.
  * - Registrar o resultado de um exame: MEDICO e ENFERMEIRO.
+ * - Produtividade por profissional (agregado, sem pacientes): ADMIN e MEDICO.
  * A ordem importa: a primeira regra que combinar com a requisição é a que vale.
  */
 @Configuration
@@ -31,6 +32,9 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()
+                        // Relatório agregado, sem pacientes: precisa vir antes de "/api/v1/prontuarios/**".
+                        .requestMatchers(HttpMethod.GET, "/api/v1/prontuarios/relatorio/produtividade")
+                                .hasAnyRole("ADMIN", "MEDICO")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/prontuarios/*/exames/*/resultado").hasAnyRole("MEDICO", "ENFERMEIRO")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/prontuarios/*/consultas",

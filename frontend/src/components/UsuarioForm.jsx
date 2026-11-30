@@ -11,7 +11,7 @@ const PERFIS = [
 ];
 
 /** Formulário de cadastro. Se receber "usuario", vira formulário de edição. */
-export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
+export default function UsuarioForm({ usuario, unidades = [], onSalvo, onCancelar }) {
   const editando = Boolean(usuario);
   const [campos, setCampos] = useState({
     nome: usuario?.nome ?? '',
@@ -22,6 +22,7 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
     ufRegistro: usuario?.ufRegistro ?? '',
     especialidade: usuario?.especialidade ?? '',
     telefone: usuario?.telefone ?? '',
+    unidadeId: usuario?.unidadeId ?? 1,
   });
   const conselho = CONSELHO[campos.perfil]; // indefinido para quem não é profissional de saúde
   const [errosCampo, setErrosCampo] = useState({});
@@ -40,7 +41,11 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
     setErroGeral('');
 
     // Na edição, senha em branco significa "manter a senha atual".
-    const dados = { ...campos, senha: campos.senha === '' && editando ? null : campos.senha };
+    const dados = {
+      ...campos,
+      senha: campos.senha === '' && editando ? null : campos.senha,
+      unidadeId: Number(campos.unidadeId),
+    };
 
     try {
       const salvo = editando
@@ -72,6 +77,16 @@ export default function UsuarioForm({ usuario, onSalvo, onCancelar }) {
         erro={errosCampo.senha}
       >
         <input name="senha" type="password" value={campos.senha} onChange={alterar} placeholder="mínimo 8 caracteres" />
+      </Campo>
+
+      <Campo rotulo={editando ? 'Unidade (vale no próximo login)' : 'Unidade'} erro={errosCampo.unidadeId}>
+        <select name="unidadeId" value={campos.unidadeId} onChange={alterar}>
+          {/* Sem a lista (serviço instável), mantém a unidade atual. */}
+          {unidades.length === 0 && <option value={campos.unidadeId}>{usuario?.unidadeNome ?? 'Unidade padrão'}</option>}
+          {unidades.filter((u) => u.ativo || u.id === usuario?.unidadeId).map((u) => (
+            <option key={u.id} value={u.id}>{u.nome}</option>
+          ))}
+        </select>
       </Campo>
 
       <Campo rotulo="Perfil" erro={errosCampo.perfil}>

@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { definirAoSessaoExpirar, sessao } from './api.js';
 import { ROTULO_PERFIL } from './formatos.js';
 import {
-  podeGerenciarUsuarios, podeVerAgenda, podeVerLeitos, podeVerTriagens, recebeNotificacoes,
+  podeGerenciarUsuarios, podeVerAgenda, podeVerLeitos, podeVerRelatorios, podeVerTriagens, recebeNotificacoes,
 } from './permissoes.js';
 import ContaPorLink, { ROTAS_DA_CONTA } from './components/ContaPorLink.jsx';
 import Login from './components/Login.jsx';
@@ -15,6 +15,9 @@ import UsuariosPagina from './paginas/UsuariosPagina.jsx';
 
 // O calendário é a parte mais pesada da tela: só é baixado por quem abre a agenda.
 const AgendaPagina = lazy(() => import('./paginas/AgendaPagina.jsx'));
+const EscalaPagina = lazy(() => import('./paginas/EscalaPagina.jsx'));
+// Os gráficos também só são baixados por quem abre os relatórios.
+const RelatoriosPagina = lazy(() => import('./paginas/RelatoriosPagina.jsx'));
 
 /** Seções do menu. Cada perfil vê só as suas (ver permissoes.js). */
 function secoesDoPerfil(perfil) {
@@ -23,7 +26,9 @@ function secoesDoPerfil(perfil) {
     { id: 'pacientes', rotulo: 'Pacientes' },
     podeVerTriagens(perfil) && { id: 'triagem', rotulo: 'Triagem' },
     podeVerAgenda(perfil) && { id: 'agenda', rotulo: 'Agenda' },
+    { id: 'escala', rotulo: 'Escala' },
     podeVerLeitos(perfil) && { id: 'leitos', rotulo: 'Leitos' },
+    podeVerRelatorios(perfil) && { id: 'relatorios', rotulo: 'Relatórios' },
     podeGerenciarUsuarios(perfil) && { id: 'usuarios', rotulo: 'Usuários' },
   ].filter(Boolean);
 }
@@ -94,6 +99,9 @@ export default function App() {
 
         <div className="sessao">
           {recebeNotificacoes(usuario.perfil) && <Notificacoes key={usuario.id} irPara={setAba} />}
+          {usuario.unidadeNome && (
+            <span className="etiqueta etiqueta-unidade" title="Sua unidade">{usuario.unidadeNome}</span>
+          )}
           <span className="sessao-nome">{usuario.nome}</span>
           <span className={`etiqueta etiqueta-${usuario.perfil.toLowerCase()}`}>
             {ROTULO_PERFIL[usuario.perfil] ?? usuario.perfil}
@@ -110,7 +118,17 @@ export default function App() {
           <AgendaPagina usuarioLogado={usuario} />
         </Suspense>
       )}
+      {abaAtual === 'escala' && (
+        <Suspense fallback={<p className="vazio">Carregando a escala…</p>}>
+          <EscalaPagina usuarioLogado={usuario} />
+        </Suspense>
+      )}
       {abaAtual === 'leitos' && <LeitosPagina usuarioLogado={usuario} />}
+      {abaAtual === 'relatorios' && (
+        <Suspense fallback={<p className="vazio">Carregando os relatórios…</p>}>
+          <RelatoriosPagina usuarioLogado={usuario} />
+        </Suspense>
+      )}
       {abaAtual === 'usuarios' && <UsuariosPagina usuarioLogado={usuario} />}
     </div>
   );

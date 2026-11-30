@@ -84,7 +84,7 @@ public class TriagemService {
     @Transactional
     public TriagemResponse abrir(AberturaRequest req, Profissional quem, String authorization) {
         PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
-        if (repository.existsByPacienteIdAndStatusIn(req.pacienteId(), EM_ANDAMENTO)) {
+        if (repository.existsByUnidadeIdAndPacienteIdAndStatusIn(quem.unidadeId(), req.pacienteId(), EM_ANDAMENTO)) {
             throw new RegraNegocioException("Este paciente já tem uma triagem em andamento.");
         }
         Triagem triagem = repository.save(
@@ -95,29 +95,31 @@ public class TriagemService {
         return TriagemResponse.de(triagem);
     }
 
-    /** RF16: consulta por status e/ou paciente, na ordem da fila. */
+    /** RF16: consulta por status e/ou paciente, na ordem da fila da unidade. */
     @Transactional(readOnly = true)
-    public List<TriagemResponse> listar(StatusTriagem status, Integer pacienteId) {
+    public List<TriagemResponse> listar(StatusTriagem status, Integer pacienteId, int unidadeId) {
         List<Triagem> triagens;
         if (pacienteId != null) {
-            triagens = repository.findByPacienteIdOrderByAbertaEmDesc(pacienteId).stream()
+            triagens = repository.findByUnidadeIdAndPacienteIdOrderByAbertaEmDesc(unidadeId, pacienteId).stream()
                     .filter(t -> status == null || t.getStatus() == status)
                     .toList();
             return triagens.stream().map(TriagemResponse::de).toList();
         }
-        triagens = status != null ? repository.findByStatus(status) : repository.findAll();
+        triagens = status != null
+                ? repository.findByUnidadeIdAndStatus(unidadeId, status)
+                : repository.findByUnidadeId(unidadeId);
         return triagens.stream().sorted(ORDEM_DA_FILA).map(TriagemResponse::de).toList();
     }
 
     @Transactional(readOnly = true)
-    public TriagemResponse buscar(Integer id) {
-        return TriagemResponse.de(buscarEntidade(id));
+    public TriagemResponse buscar(Integer id, int unidadeId) {
+        return TriagemResponse.de(buscarEntidade(id, unidadeId));
     }
 
     /** RF14/RF15: a enfermagem registra sintomas, sinais vitais e a classificação de risco. */
     @Transactional
     public TriagemResponse avaliar(Integer id, AvaliacaoRequest req, Profissional enfermeiro) {
-        Triagem triagem = buscarEntidade(id);
+        Triagem triagem = buscarEntidade(id, enfermeiro.unidadeId());
         exigirVersaoAtual(triagem, req.versao());
         if (triagem.getStatus() != StatusTriagem.PENDENTE) {
             throw new RegraNegocioException("Só é possível avaliar uma triagem que está aguardando (pendente).");
@@ -134,7 +136,7 @@ public class TriagemService {
     /** RF16: muda o status seguindo as regras RN39, RN40 e RN41. */
     @Transactional
     public TriagemResponse mudarStatus(Integer id, StatusRequest req, Profissional quem) {
-        Triagem triagem = buscarEntidade(id);
+        Triagem triagem = buscarEntidade(id, quem.unidadeId());
         exigirVersaoAtual(triagem, req.versao());
 
         StatusTriagem atual = triagem.getStatus();
@@ -174,8 +176,10 @@ public class TriagemService {
         return dados;
     }
 
-    private Triagem buscarEntidade(Integer id) {
+    /** Triagem de outra unidade responde como se não existisse. */
+    private Triagem buscarEntidade(Integer id, int unidadeId) {
         return repository.findById(id)
+                .filter(t -> t.getUnidadeId() == unidadeId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Triagem " + id + " não encontrada"));
     }
 

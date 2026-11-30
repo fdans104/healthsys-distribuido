@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -18,6 +19,8 @@ import java.util.concurrent.TimeUnit;
  * - Envia um de cada vez, na ordem; só marca como enviado depois que o Kafka confirma.
  * - Se o Kafka não responder, para e tenta de novo na próxima rodada (o evento continua guardado).
  * - Entrega "pelo menos uma vez": quem consome ignora repetidos pelo eventoId.
+ * - Com várias réplicas, cada uma reserva um lote diferente (a transação mantém a reserva durante o envio).
+ *   A ordem é garantida dentro do lote; só com mais de 50 eventos acumulados dois lotes saem em paralelo.
  * A métrica healthsys_eventos_pendentes (Prometheus/Grafana) mostra quantos estão esperando.
  */
 @Component
@@ -41,8 +44,9 @@ public class PublicadorDeEventos {
     }
 
     @Scheduled(fixedDelayString = "${eventos.intervalo-ms:2000}", initialDelayString = "${eventos.atraso-inicial-ms:5000}")
+    @Transactional
     public void publicarPendentes() {
-        for (EventoPendente evento : repository.findTop50ByEnviadoEmIsNullOrderByIdAsc()) {
+        for (EventoPendente evento : repository.reservarPendentes()) {
             try {
                 kafka.send(evento.getTopico(), evento.getChave(), evento.getPayload())
                         .get(timeoutEnvioMs, TimeUnit.MILLISECONDS);

@@ -58,27 +58,29 @@ public class MonitoramentoService {
      * não há a quem avisar). Devolve os alertas novos que foram criados.
      */
     @Transactional
-    public List<Alerta> registrarLeitura(String codigoLeito, LeituraSinais leitura) {
+    public List<Alerta> registrarLeitura(int unidadeId, String codigoLeito, LeituraSinais leitura) {
         if (leitura == null || leitura.vazia()) {
             return List.of();
         }
-        Optional<Leito> encontrado = leitos.findByCodigo(codigoLeito);
+        Optional<Leito> encontrado = leitos.findByUnidadeIdAndCodigo(unidadeId, codigoLeito);
         if (encontrado.isEmpty() || encontrado.get().getStatus() != StatusLeito.OCUPADO) {
-            painel.descartar(codigoLeito);
+            painel.descartar(unidadeId, codigoLeito);
             return List.of();
         }
         Leito leito = encontrado.get();
-        painel.registrar(codigoLeito, leitura, Instant.now(relogio));
+        painel.registrar(unidadeId, codigoLeito, leitura, Instant.now(relogio));
 
         LocalDateTime agora = LocalDateTime.now(relogio);
         List<Alerta> novos = new java.util.ArrayList<>();
         for (Achado achado : AvaliadorSinaisVitais.avaliar(leitura)) {
-            Alerta ultimo = alertas.findFirstByLeitoCodigoAndTipoOrderByCriadoEmDesc(codigoLeito, achado.tipo()).orElse(null);
+            Alerta ultimo = alertas
+                    .findFirstByUnidadeIdAndLeitoCodigoAndTipoOrderByCriadoEmDesc(unidadeId, codigoLeito, achado.tipo())
+                    .orElse(null);
             if (!RegraDeRepeticao.deveAlertar(ultimo, leito.getPacienteId(), achado.gravidade(), agora)) {
                 continue;
             }
             Alerta alerta = alertas.save(new Alerta(codigoLeito, leito.getSetor().name(), leito.getPacienteId(),
-                    leito.getPacienteNome(), achado, agora));
+                    leito.getPacienteNome(), achado, agora).daUnidade(unidadeId));
             novos.add(alerta);
             Counter.builder("healthsys.alertas")
                     .description("Alertas de sinais vitais gerados pelos monitores dos leitos")
@@ -88,6 +90,7 @@ public class MonitoramentoService {
                     .increment();
 
             Map<String, Object> dados = new LinkedHashMap<>();
+            dados.put("unidadeId", unidadeId);
             dados.put("alertaId", alerta.getId());
             dados.put("leito", codigoLeito);
             dados.put("setor", leito.getSetor().name());
@@ -102,26 +105,26 @@ public class MonitoramentoService {
 
     /** Leitos ocupados com os sinais vitais mais recentes. */
     @Transactional(readOnly = true)
-    public List<MonitorLeitoResponse> leitosMonitorados() {
+    public List<MonitorLeitoResponse> leitosMonitorados(int unidadeId) {
         Instant agora = Instant.now(relogio);
-        return leitos.findByStatusOrderBySetorAscCodigoAsc(StatusLeito.OCUPADO).stream()
+        return leitos.findByUnidadeIdAndStatusOrderBySetorAscCodigoAsc(unidadeId, StatusLeito.OCUPADO).stream()
                 .map(l -> {
-                    LeituraRecebida recebida = painel.ultima(l.getCodigo()).orElse(null);
+                    LeituraRecebida recebida = painel.ultima(unidadeId, l.getCodigo()).orElse(null);
                     LeituraSinais leitura = recebida == null ? null : recebida.leitura();
                     return new MonitorLeitoResponse(l.getId(), l.getCodigo(), l.getSetor(), l.getPacienteId(),
                             l.getPacienteNome(), l.getOcupadoEm(), leitura,
                             recebida == null ? null : recebida.recebidaEm(),
                             PainelDeLeituras.semSinal(recebida, agora), estados(leitura),
-                            alertas.countByLeitoCodigoAndReconhecidoEmIsNull(l.getCodigo()));
+                            alertas.countByUnidadeIdAndLeitoCodigoAndReconhecidoEmIsNull(unidadeId, l.getCodigo()));
                 })
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<AlertaResponse> alertas(boolean somenteAtivos) {
+    public List<AlertaResponse> alertas(boolean somenteAtivos, int unidadeId) {
         List<Alerta> lista = somenteAtivos
-                ? alertas.findByReconhecidoEmIsNullOrderByCriadoEmDesc()
-                : alertas.findTop100ByOrderByCriadoEmDesc();
+                ? alertas.findByUnidadeIdAndReconhecidoEmIsNullOrderByCriadoEmDesc(unidadeId)
+                : alertas.findTop100ByUnidadeIdOrderByCriadoEmDesc(unidadeId);
         return lista.stream().map(AlertaResponse::de).toList();
     }
 
@@ -129,6 +132,7 @@ public class MonitoramentoService {
     @Transactional
     public AlertaResponse reconhecer(Integer id, Profissional quem) {
         Alerta alerta = alertas.findById(id)
+                .filter(a -> a.getUnidadeId() == quem.unidadeId())
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Alerta " + id + " não encontrado"));
         if (!alerta.ativo()) {
             throw new RegraNegocioException("Este alerta já foi reconhecido por " + alerta.getReconhecidoPorNome() + ".");

@@ -1,0 +1,29 @@
+// Contrato gRPC entre os serviços (RNF04: comunicação interna síncrona).
+// O auth-service é o servidor; o notification-service é o cliente (confere o destinatário de uma mensagem).
+// Este arquivo existe igual nos dois serviços: ao mudar um, mude o outro.
+syntax = "proto3";
+
+package healthsys.profissionais.v1;
+
+option java_multiple_files = true;
+option java_package = "com.healthsys.grpc.profissionais";
+option java_outer_classname = "ProfissionaisProto";
+
+service Profissionais {
+  // Um profissional de saúde ativo (médico ou enfermeiro) da unidade de quem pergunta.
+  // NOT_FOUND se não existir, estiver inativo, for de outra unidade ou não for profissional de saúde.
+  // O token JWT do usuário vai no metadado "authorization" ("Bearer <token>").
+  rpc Buscar (BuscarProfissionalRequest) returns (ProfissionalReply);
+}
+
+message BuscarProfissionalRequest {
+  int32 id = 1;
+}
+
+message ProfissionalReply {
+  int32 id = 1;
+  string nome = 2;
+  string perfil = 3;        // MEDICO ou ENFERMEIRO
+  string registro = 4;      // ex.: "CRM-CE 12345" (vazio se não houver)
+  string especialidade = 5; // vazio se não houver
+}

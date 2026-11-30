@@ -8,3 +8,12 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
+// Operação offline (RF22): guarda o site no navegador para abrir mesmo sem conexão (só na versão publicada).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // sem service worker o sistema funciona normalmente, só não abre sem conexão
+    });
+  });
+}

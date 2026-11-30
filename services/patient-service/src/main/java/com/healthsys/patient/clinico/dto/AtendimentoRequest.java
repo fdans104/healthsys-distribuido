@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 
 /** Corpo do POST /api/v1/pacientes/{id}/atendimentos (RN16: tipo e data são obrigatórios). */
 public record AtendimentoRequest(
-        @NotNull(message = "tipo é obrigatório (CONSULTA, RETORNO, URGENCIA ou EMERGENCIA)")
+        @NotNull(message = "tipo é obrigatório (CONSULTA, RETORNO, URGENCIA, EMERGENCIA ou ENFERMAGEM)")
         TipoAtendimento tipo,
 
         @NotNull(message = "data é obrigatória (formato AAAA-MM-DDTHH:MM)")

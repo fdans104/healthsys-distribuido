@@ -114,7 +114,13 @@ export default function TriagemPagina({ usuarioLogado }) {
       {janela?.tipo === 'nova' && (
         <Modal titulo="Nova triagem" aoFechar={() => setJanela(null)}>
           <NovaTriagemForm
-            onAberta={(t) => { setJanela(null); mostrarAviso(`${t.pacienteNome} entrou na fila da triagem.`); carregar(); }}
+            onAberta={(t) => {
+              setJanela(null);
+              mostrarAviso(t.pendenteSincronizacao
+                ? `Sem conexão: a triagem de ${t.pacienteNome} foi guardada e será enviada quando a conexão voltar.`
+                : `${t.pacienteNome} entrou na fila da triagem.`);
+              carregar();
+            }}
             onCancelar={() => setJanela(null)}
           />
         </Modal>
@@ -123,7 +129,13 @@ export default function TriagemPagina({ usuarioLogado }) {
         <Modal titulo={`Avaliação: ${janela.triagem.pacienteNome}`} aoFechar={() => setJanela(null)} larga>
           <AvaliacaoForm
             triagem={janela.triagem}
-            onAvaliada={(t) => { setJanela(null); mostrarAviso(`${t.pacienteNome} foi classificado.`); carregar(); }}
+            onAvaliada={(t) => {
+              setJanela(null);
+              mostrarAviso(t.pendenteSincronizacao
+                ? `Sem conexão: a avaliação de ${t.pacienteNome} foi guardada e será enviada quando a conexão voltar.`
+                : `${t.pacienteNome} foi classificado.`);
+              carregar();
+            }}
             onConflito={aoConflito}
             onCancelar={() => setJanela(null)}
           />

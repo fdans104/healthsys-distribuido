@@ -10,5 +10,5 @@ RUN mvn -q -B package
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=build /app/target/auth-service-*.jar app.jar
-EXPOSE 8081
+EXPOSE 8081 9091
 ENTRYPOINT ["java", "-jar", "app.jar"]

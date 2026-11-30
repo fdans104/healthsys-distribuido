@@ -64,7 +64,7 @@ export default function PacienteForm({ paciente, onSalvo, onCancelar, onConflito
       // Neste ponto o cadastro já está salvo: se só a foto falhar, a tela avisa e ela pode ser
       // enviada depois pela ficha (reenviar o formulário daria "CPF já cadastrado").
       let erroNaFoto = '';
-      if (foto) {
+      if (foto && !salvo.pendenteSincronizacao) {
         try {
           await anexosApi.enviar(salvo.id, 'FOTO', foto);
         } catch (err) {

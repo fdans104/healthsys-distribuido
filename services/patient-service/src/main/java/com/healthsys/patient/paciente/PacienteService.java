@@ -12,10 +12,12 @@ import com.healthsys.patient.exception.RecursoNaoEncontradoException;
 import com.healthsys.patient.paciente.dto.PacienteRequest;
 import com.healthsys.patient.paciente.dto.PaginaResponse;
 import com.healthsys.patient.paciente.dto.PacienteResponse;
+import com.healthsys.patient.seguranca.CifraDeCpf;
 import com.healthsys.patient.validacao.CpfUtils;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -50,24 +52,28 @@ public class PacienteService {
 
     private final AnexoService anexos;
     private final RegistroDeEventos eventos;
+    private final CifraDeCpf cifraDeCpf;
 
     public PacienteService(PacienteRepository repository, ClinicoService clinico, AnexoService anexos,
-                           RegistroDeEventos eventos) {
+                           RegistroDeEventos eventos, CifraDeCpf cifraDeCpf) {
         this.repository = repository;
         this.clinico = clinico;
         this.anexos = anexos;
         this.eventos = eventos;
+        this.cifraDeCpf = cifraDeCpf;
     }
 
     @Transactional
     public PacienteResponse criar(PacienteRequest req, Profissional quem) {
         String cpf = CpfUtils.somenteDigitos(req.cpf());
-        if (repository.existsByCpf(cpf)) {
+        String indice = cifraDeCpf.indice(cpf);
+        if (repository.existsByCpfIndice(indice)) {
             throw new CpfJaCadastradoException();
         }
         Paciente paciente = new Paciente(
                 req.nome().trim(),
                 cpf,
+                indice,
                 req.dataNascimento(),
                 req.sexo(),
                 textoOuNulo(req.telefone()),
@@ -79,7 +85,7 @@ public class PacienteService {
         return PacienteResponse.de(salvo);
     }
 
-    /** Sem busca: todos, paginados. Com busca: por trecho do nome ou início do CPF. */
+    /** Sem busca: todos, paginados. Com busca: por trecho do nome ou pelo CPF completo. */
     @Transactional(readOnly = true)
     public PaginaResponse<PacienteResponse> listar(String busca, Pageable pageable) {
         return PaginaResponse.de(buscarPagina(busca, paginaSegura(pageable)), PacienteResponse::de);
@@ -98,9 +104,14 @@ public class PacienteService {
         }
         String termo = busca.trim();
         String digitos = CpfUtils.somenteDigitos(termo);
-        return PARECE_CPF.matcher(termo).matches() && !digitos.isEmpty()
-                ? repository.findByCpfStartingWith(digitos, pageable)
-                : repository.findByNomeContainingIgnoreCase(termo, pageable);
+        if (!PARECE_CPF.matcher(termo).matches() || digitos.isEmpty()) {
+            return repository.findByNomeContainingIgnoreCase(termo, pageable);
+        }
+        // O CPF é cifrado no banco (LGPD): só dá para achar pelo CPF completo, via índice.
+        // Um pedaço de CPF não encontra ninguém (e não revela quais CPFs começam com aqueles dígitos).
+        return digitos.length() == 11
+                ? repository.findByCpfIndice(cifraDeCpf.indice(digitos), pageable)
+                : new PageImpl<>(List.of(), pageable, 0);
     }
 
     /**
@@ -143,12 +154,13 @@ public class PacienteService {
         }
 
         String cpf = CpfUtils.somenteDigitos(req.cpf());
-        if (repository.existsByCpfAndIdNot(cpf, id)) {
+        String indice = cifraDeCpf.indice(cpf);
+        if (repository.existsByCpfIndiceAndIdNot(indice, id)) {
             throw new CpfJaCadastradoException();
         }
 
         paciente.setNome(req.nome().trim());
-        paciente.setCpf(cpf);
+        paciente.setCpf(cpf, indice);
         paciente.setDataNascimento(req.dataNascimento());
         paciente.setSexo(req.sexo());
         paciente.setTelefone(textoOuNulo(req.telefone()));

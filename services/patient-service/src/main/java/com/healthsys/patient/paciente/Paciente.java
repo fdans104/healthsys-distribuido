@@ -1,6 +1,8 @@
 package com.healthsys.patient.paciente;
 
+import com.healthsys.patient.seguranca.CpfCifradoConverter;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,9 +30,17 @@ public class Paciente {
     @Column(nullable = false, length = 150)
     private String nome;
 
-    /** Somente os 11 dígitos, sem pontuação. Único na tabela. */
-    @Column(length = 11, unique = true)
+    /**
+     * Somente os 11 dígitos, sem pontuação. No banco fica cifrado (LGPD): ver CifraDeCpf e a migração V6.
+     * O código lê e grava o CPF normalmente; o conversor cifra e decifra no caminho.
+     */
+    @Convert(converter = CpfCifradoConverter.class)
+    @Column(name = "cpf_cifrado", length = 100)
     private String cpf;
+
+    /** HMAC do CPF: permite buscar por CPF e garante CPF único (índice UNIQUE) sem decifrar a tabela. */
+    @Column(name = "cpf_indice", length = 64)
+    private String cpfIndice;
 
     @Column(name = "data_nascimento", nullable = false)
     private LocalDate dataNascimento;
@@ -62,10 +72,11 @@ public class Paciente {
         // exigido pelo JPA
     }
 
-    public Paciente(String nome, String cpf, LocalDate dataNascimento, Sexo sexo,
+    public Paciente(String nome, String cpf, String cpfIndice, LocalDate dataNascimento, Sexo sexo,
                     String telefone, String email, String endereco) {
         this.nome = nome;
         this.cpf = cpf;
+        this.cpfIndice = cpfIndice;
         this.dataNascimento = dataNascimento;
         this.sexo = sexo;
         this.telefone = telefone;
@@ -88,6 +99,7 @@ public class Paciente {
     public Integer getId() { return id; }
     public String getNome() { return nome; }
     public String getCpf() { return cpf; }
+    public String getCpfIndice() { return cpfIndice; }
     public LocalDate getDataNascimento() { return dataNascimento; }
     public Sexo getSexo() { return sexo; }
     public String getTelefone() { return telefone; }
@@ -98,7 +110,11 @@ public class Paciente {
     public Long getVersao() { return versao; }
 
     public void setNome(String nome) { this.nome = nome; }
-    public void setCpf(String cpf) { this.cpf = cpf; }
+    /** CPF e índice andam juntos: quem troca um troca o outro. */
+    public void setCpf(String cpf, String cpfIndice) {
+        this.cpf = cpf;
+        this.cpfIndice = cpfIndice;
+    }
     public void setDataNascimento(LocalDate dataNascimento) { this.dataNascimento = dataNascimento; }
     public void setSexo(Sexo sexo) { this.sexo = sexo; }
     public void setTelefone(String telefone) { this.telefone = telefone; }

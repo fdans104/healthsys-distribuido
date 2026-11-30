@@ -14,6 +14,10 @@ x-auth-db-env: &auth-db-env
   DB_USER: auth_user
   DB_PASSWORD: auth_pass
 
+# LGPD: segredo das chaves que cifram o CPF no banco (patient-service e script de carga usam o mesmo).
+x-cpf-env: &cpf-env
+  CPF_SEGREDO: ${CPF_SEGREDO:-healthsys-dev-cpf-troque-em-producao-0123456789}
+
 x-patient-db-env: &patient-db-env
   DB_HOST: postgres-patient
   DB_PORT: 5432
@@ -264,7 +268,7 @@ services:
     # (docker compose up -d --scale patient-service=3). O acesso é só pelo API Gateway.
     restart: always
     environment:
-      <<: [*patient-db-env, *jwt-env, *kafka-env]
+      <<: [*patient-db-env, *jwt-env, *kafka-env, *cpf-env]
       # Cache distribuído: a ficha do paciente fica guardada no Redis por 10 minutos.
       REDIS_HOST: redis
       # Foto e anexos dos pacientes (ficam no volume abaixo e sobrevivem a reinícios).
@@ -396,7 +400,7 @@ services:
     build: ./infra/seed
     profiles: [carga]
     environment:
-      <<: *patient-db-env
+      <<: [*patient-db-env, *cpf-env]
       QUANTIDADE: ${QUANTIDADE:-10000}
     depends_on:
       postgres-patient:

@@ -11,6 +11,7 @@ import com.healthsys.patient.exception.RecursoNaoEncontradoException;
 import com.healthsys.patient.paciente.dto.PacienteRequest;
 import com.healthsys.patient.paciente.dto.PacienteResponse;
 import com.healthsys.patient.paciente.dto.PaginaResponse;
+import com.healthsys.patient.seguranca.CifraDeCpf;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.when;
 class PacienteServiceTest {
 
     private static final Profissional QUEM = new Profissional(5, "Carla", "RECEPCIONISTA");
+    private static final CifraDeCpf CIFRA = new CifraDeCpf("segredo-de-teste-com-mais-de-32-caracteres");
 
     private PacienteRepository repository;
     private ClinicoService clinico;
@@ -52,7 +54,7 @@ class PacienteServiceTest {
         clinico = mock(ClinicoService.class);
         anexos = mock(AnexoService.class);
         eventos = mock(RegistroDeEventos.class);
-        service = new PacienteService(repository, clinico, anexos, eventos);
+        service = new PacienteService(repository, clinico, anexos, eventos, CIFRA);
         when(repository.save(any(Paciente.class))).thenAnswer(inv -> inv.getArgument(0));
         when(repository.saveAndFlush(any(Paciente.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -68,7 +70,7 @@ class PacienteServiceTest {
 
     /** Paciente já gravado, na versão informada (no sistema real quem preenche esse campo é o JPA). */
     private static Paciente pacienteNaVersao(String cpf, long versao) {
-        Paciente p = new Paciente("Maria", cpf, LocalDate.of(1990, 5, 15), Sexo.F, null, null, null);
+        Paciente p = new Paciente("Maria", cpf, CIFRA.indice(cpf), LocalDate.of(1990, 5, 15), Sexo.F, null, null, null);
         ReflectionTestUtils.setField(p, "versao", versao);
         return p;
     }
@@ -83,6 +85,7 @@ class PacienteServiceTest {
 
         assertThat(salvo.getNome()).isEqualTo("Maria Silva");
         assertThat(salvo.getCpf()).isEqualTo("52998224725");
+        assertThat(salvo.getCpfIndice()).isEqualTo(CIFRA.indice("52998224725")).hasSize(64);
         assertThat(salvo.getEmail()).isEqualTo("maria@email.com");
         assertThat(salvo.getTelefone()).isEqualTo("(85) 98888-0001");
         assertThat(salvo.getEndereco()).isNull();
@@ -91,7 +94,7 @@ class PacienteServiceTest {
 
     @Test
     void criarRejeitaCpfDuplicado() {
-        when(repository.existsByCpf("52998224725")).thenReturn(true);
+        when(repository.existsByCpfIndice(CIFRA.indice("52998224725"))).thenReturn(true);
 
         assertThatThrownBy(() -> service.criar(requisicao("529.982.247-25", null), QUEM))
                 .isInstanceOf(CpfJaCadastradoException.class);
@@ -112,7 +115,7 @@ class PacienteServiceTest {
     @Test
     void atualizarRejeitaCpfDeOutroPaciente() {
         when(repository.findById(1)).thenReturn(Optional.of(pacienteNaVersao("11144477735", 3L)));
-        when(repository.existsByCpfAndIdNot("52998224725", 1)).thenReturn(true);
+        when(repository.existsByCpfIndiceAndIdNot(CIFRA.indice("52998224725"), 1)).thenReturn(true);
 
         assertThatThrownBy(() -> service.atualizar(1, requisicao("52998224725", null, 3L), QUEM))
                 .isInstanceOf(CpfJaCadastradoException.class);
@@ -150,15 +153,26 @@ class PacienteServiceTest {
     }
 
     @Test
-    void buscaSoComNumerosUsaCpfEComTextoUsaNome() {
-        when(repository.findByCpfStartingWith(anyString(), any())).thenReturn(new PageImpl<>(List.of()));
+    void buscaPeloCpfCompletoUsaOIndiceEComTextoUsaNome() {
+        when(repository.findByCpfIndice(anyString(), any())).thenReturn(new PageImpl<>(List.of()));
         when(repository.findByNomeContainingIgnoreCase(anyString(), any())).thenReturn(new PageImpl<>(List.of()));
 
-        service.listar("529.982", PageRequest.of(0, 20));
+        service.listar("529.982.247-25", PageRequest.of(0, 20));
         service.listar(" maria ", PageRequest.of(0, 20));
 
-        verify(repository).findByCpfStartingWith(eq("529982"), any());
+        verify(repository).findByCpfIndice(eq(CIFRA.indice("52998224725")), any());
         verify(repository).findByNomeContainingIgnoreCase(eq("maria"), any());
+    }
+
+    @Test
+    void buscaPorPedacoDoCpfNaoEncontraNinguem() {
+        // O CPF é cifrado: um pedaço não pode ser comparado (e não deve revelar quem começa com aqueles dígitos).
+        PaginaResponse<PacienteResponse> pagina = service.listar("529.982", PageRequest.of(0, 20));
+
+        assertThat(pagina.conteudo()).isEmpty();
+        assertThat(pagina.totalElementos()).isZero();
+        verify(repository, never()).findByCpfIndice(anyString(), any());
+        verify(repository, never()).findByNomeContainingIgnoreCase(anyString(), any());
     }
 
     @Test

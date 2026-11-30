@@ -148,8 +148,8 @@ export default function PacientesPagina({ usuarioLogado }) {
             type="search"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por nome ou CPF"
-            aria-label="Buscar pacientes por nome ou CPF"
+            placeholder="Buscar por nome ou CPF completo"
+            aria-label="Buscar pacientes por nome ou pelo CPF completo"
           />
           <PacienteLista
             pacientes={resultado.conteudo}

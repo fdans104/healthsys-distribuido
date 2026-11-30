@@ -6,14 +6,21 @@ Massa de dados do HealthSys: gera pacientes fictícios com CPF válido e insere 
 
 Os dados são sempre os mesmos (semente fixa) e rodar de novo não duplica ninguém (CPF é único).
 Os pacientes entram direto no banco: não geram eventos no Kafka nem avisos.
+
+LGPD: o CPF é gravado cifrado (AES-256-GCM) e com um índice de busca (HMAC-SHA256), exatamente como o
+patient-service faz (CifraDeCpf.java). Por isso este script precisa do mesmo CPF_SEGREDO do serviço.
 Para apagá-los depois: DELETE FROM pacientes WHERE email LIKE '%@carga.exemplo';
 """
+import base64
+import hashlib
+import hmac
 import os
 import random
 import unicodedata
 from datetime import date, datetime, timedelta
 
 import psycopg
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 NOMES = ["Ana", "Antônio", "Beatriz", "Bruno", "Camila", "Carlos", "Daniela", "Diego", "Eduarda", "Eduardo",
          "Fernanda", "Felipe", "Gabriela", "Gustavo", "Helena", "Heitor", "Isabela", "Igor", "Júlia", "João",
@@ -25,6 +32,25 @@ SOBRENOMES = ["Almeida", "Alves", "Araújo", "Barbosa", "Barros", "Cardoso", "Ca
               "Ribeiro", "Rocha", "Rodrigues", "Santana", "Santos", "Silva", "Sousa", "Teixeira", "Vieira"]
 RUAS = ["das Flores", "do Sol", "Santos Dumont", "Barão de Studart", "Dom Luís", "da Paz", "13 de Maio"]
 BAIRROS = ["Aldeota", "Benfica", "Centro", "Fátima", "Messejana", "Meireles", "Parangaba", "Papicu"]
+
+
+class CifraDeCpf:
+    """Mesmo esquema do patient-service: duas chaves derivadas do segredo, cada uma com um rótulo."""
+
+    def __init__(self, segredo):
+        if len(segredo) < 32:
+            raise SystemExit("CPF_SEGREDO precisa ter no mínimo 32 caracteres")
+        mestre = segredo.encode("utf-8")
+        self.chave_cifra = hmac.new(mestre, b"healthsys:cpf:cifra", hashlib.sha256).digest()
+        self.chave_indice = hmac.new(mestre, b"healthsys:cpf:indice", hashlib.sha256).digest()
+
+    def cifrar(self, cpf):
+        iv = os.urandom(12)
+        cifrado = AESGCM(self.chave_cifra).encrypt(iv, cpf.encode("utf-8"), None)  # texto + etiqueta de 16 bytes
+        return "v1:" + base64.b64encode(iv + cifrado).decode("ascii")
+
+    def indice(self, cpf):
+        return hmac.new(self.chave_indice, cpf.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def digito_cpf(digitos):
@@ -84,15 +110,17 @@ def main():
         user=os.getenv("DB_USER", "patient_user"),
         password=os.getenv("DB_PASSWORD", "patient_pass"),
     )
-    colunas = "nome, cpf, data_nascimento, sexo, telefone, email, endereco, criado_em"
+    cifra = CifraDeCpf(os.getenv("CPF_SEGREDO", "healthsys-dev-cpf-troque-em-producao-0123456789"))
+    colunas = "nome, cpf_cifrado, cpf_indice, data_nascimento, sexo, telefone, email, endereco, criado_em"
     inicio = datetime.now()
     with conexao, conexao.cursor() as cursor:
         # COPY não sabe ignorar CPF repetido: carrega numa tabela temporária e insere só os novos.
         cursor.execute(f"CREATE TEMP TABLE carga ON COMMIT DROP AS SELECT {colunas} FROM pacientes WHERE FALSE")
         with cursor.copy(f"COPY carga ({colunas}) FROM STDIN") as copia:
-            for paciente in gerar_pacientes(quantidade):
-                copia.write_row(paciente)
-        cursor.execute(f"INSERT INTO pacientes ({colunas}) SELECT {colunas} FROM carga ON CONFLICT (cpf) DO NOTHING")
+            for nome, cpf, *resto in gerar_pacientes(quantidade):
+                copia.write_row((nome, cifra.cifrar(cpf), cifra.indice(cpf), *resto))
+        cursor.execute(
+            f"INSERT INTO pacientes ({colunas}) SELECT {colunas} FROM carga ON CONFLICT (cpf_indice) DO NOTHING")
         inseridos = cursor.rowcount
         cursor.execute("SELECT count(*) FROM pacientes")
         total = cursor.fetchone()[0]

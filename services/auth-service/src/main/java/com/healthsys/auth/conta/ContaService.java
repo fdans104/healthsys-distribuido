@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,6 +19,8 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Ciclo de vida da conta por e-mail:
@@ -57,7 +61,9 @@ public class ContaService {
     @Transactional
     public void enviarConfirmacao(Usuario usuario) {
         String token = emitir(usuario, TipoToken.VERIFICACAO_EMAIL, validadeVerificacao);
-        email.enviarConfirmacao(usuario.getNome(), usuario.getEmail(), link("/verificar-email", token));
+        String endereco = usuario.getEmail();
+        String nome = usuario.getNome();
+        depoisDeGravar(() -> email.enviarConfirmacao(nome, endereco, link("/verificar-email", token)));
     }
 
     /** Reenvio pedido pela tela de login. Não revela se o e-mail existe: sem conta pendente, nada acontece. */
@@ -73,8 +79,10 @@ public class ContaService {
     public void solicitarRecuperacao(String emailInformado) {
         usuarios.findByEmail(normalizar(emailInformado)).ifPresent(u -> {
             String token = emitir(u, TipoToken.RECUPERACAO_SENHA, validadeRecuperacao);
-            email.enviarRecuperacao(u.getNome(), u.getEmail(), link("/redefinir-senha", token),
-                    validadeRecuperacao.toMinutes());
+            String endereco = u.getEmail();
+            String nome = u.getNome();
+            depoisDeGravar(() -> email.enviarRecuperacao(nome, endereco, link("/redefinir-senha", token),
+                    validadeRecuperacao.toMinutes()));
         });
     }
 
@@ -91,6 +99,33 @@ public class ContaService {
         // Quem abriu o link recebido no e-mail provou que a caixa de entrada é sua.
         usuario.setEmailVerificado(true);
     }
+
+    /**
+     * O e-mail só sai depois que a transação confirma (commit), numa thread separada:
+     * - não manda link de uma conta ou de um token que acabou não sendo gravado (rollback);
+     * - a resposta da API não espera o servidor de e-mail, e a conexão do banco volta ao pool na hora.
+     * Falha no envio só fica no log (EmailService); a tela de login oferece o reenvio.
+     * Sem transação ativa (ex.: testes), envia na hora.
+     */
+    private static void depoisDeGravar(Runnable envio) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ENVIO_DE_EMAILS.execute(envio);
+                }
+            });
+        } else {
+            envio.run();
+        }
+    }
+
+    /** Uma thread só para os e-mails: eles saem na ordem, sem disputar as threads que atendem a API. */
+    private static final ExecutorService ENVIO_DE_EMAILS = Executors.newSingleThreadExecutor(tarefa -> {
+        Thread t = new Thread(tarefa, "envio-de-emails");
+        t.setDaemon(true);
+        return t;
+    });
 
     private String emitir(Usuario usuario, TipoToken tipo, Duration validade) {
         LocalDateTime agora = LocalDateTime.now();

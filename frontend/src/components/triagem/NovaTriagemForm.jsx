@@ -4,12 +4,13 @@ import Campo from '../Campo.jsx';
 import EscolherPaciente from '../EscolherPaciente.jsx';
 
 /**
- * RF14: abrir a triagem quando o paciente chega. Escolhe o paciente pela busca
- * (ou já vem escolhido, quando aberta pela ficha) e informa a queixa principal.
+ * RF14: abrir a triagem. Escolhe o paciente pela busca (ou já vem escolhido, quando aberta pela ficha),
+ * informa a queixa principal e se é presencial ou teletriagem (por telefone ou vídeo).
  */
 export default function NovaTriagemForm({ pacienteFixo, onAberta, onCancelar }) {
   const [paciente, setPaciente] = useState(pacienteFixo ?? null);
   const [queixa, setQueixa] = useState('');
+  const [modalidade, setModalidade] = useState('PRESENCIAL');
   const [errosCampo, setErrosCampo] = useState({});
   const [erroGeral, setErroGeral] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -24,7 +25,7 @@ export default function NovaTriagemForm({ pacienteFixo, onAberta, onCancelar }) 
     setErrosCampo({});
     setErroGeral('');
     try {
-      const triagem = await triagemApi.abrir({ pacienteId: paciente.id, queixaPrincipal: queixa },
+      const triagem = await triagemApi.abrir({ pacienteId: paciente.id, queixaPrincipal: queixa, modalidade },
         { pacienteNome: paciente.nome });
       onAberta(triagem);
     } catch (err) {
@@ -39,6 +40,13 @@ export default function NovaTriagemForm({ pacienteFixo, onAberta, onCancelar }) 
     <form onSubmit={enviar} noValidate>
       <EscolherPaciente paciente={paciente} aoEscolher={setPaciente} fixo={Boolean(pacienteFixo)}
                         erro={errosCampo.pacienteId} aoFalhar={setErroGeral} />
+
+      <Campo rotulo="Modalidade" erro={errosCampo.modalidade}>
+        <select value={modalidade} onChange={(e) => setModalidade(e.target.value)}>
+          <option value="PRESENCIAL">Presencial (o paciente está na unidade)</option>
+          <option value="REMOTA">Teletriagem (por telefone ou vídeo)</option>
+        </select>
+      </Campo>
 
       <Campo rotulo="Queixa principal" erro={errosCampo.queixaPrincipal}>
         <input value={queixa} onChange={(e) => setQueixa(e.target.value)} placeholder="Ex.: dor no peito, febre há 2 dias" />

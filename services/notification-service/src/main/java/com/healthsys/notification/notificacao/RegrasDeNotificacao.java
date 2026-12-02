@@ -47,10 +47,16 @@ public final class RegrasDeNotificacao {
             case "PACIENTE_CRIADO" -> new Aviso("Novo paciente cadastrado",
                     paciente + " foi cadastrado por " + autor + ".",
                     Gravidade.INFO, List.of(RECEPCIONISTA), null, "pacientes");
-            case "TRIAGEM_ABERTA" -> new Aviso("Novo paciente na triagem",
-                    paciente + " chegou com a queixa: " + valorOu(texto(dados, "queixaPrincipal"), "não informada")
-                            + ". Aguarda avaliação da enfermagem.",
-                    Gravidade.INFO, List.of(ENFERMEIRO), null, "triagem");
+            case "TRIAGEM_ABERTA" -> "REMOTA".equals(texto(dados, "modalidade"))
+                    ? new Aviso("Nova teletriagem",
+                            paciente + " pediu triagem a distância com a queixa: "
+                                    + valorOu(texto(dados, "queixaPrincipal"), "não informada")
+                                    + ". Aguarda contato da enfermagem por telefone ou vídeo.",
+                            Gravidade.INFO, List.of(ENFERMEIRO), null, "triagem")
+                    : new Aviso("Novo paciente na triagem",
+                            paciente + " chegou com a queixa: " + valorOu(texto(dados, "queixaPrincipal"), "não informada")
+                                    + ". Aguarda avaliação da enfermagem.",
+                            Gravidade.INFO, List.of(ENFERMEIRO), null, "triagem");
             case "TRIAGEM_AVALIADA" -> triagemAvaliada(paciente, autor, texto(dados, "classificacaoRisco"));
             case "TRIAGEM_STATUS_ALTERADO" -> triagemMudouDeStatus(paciente, autor, texto(dados, "status"));
             case "EXAME_SOLICITADO" -> new Aviso("Exame solicitado",

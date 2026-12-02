@@ -55,6 +55,16 @@ class RegrasDeNotificacaoTest {
     }
 
     @Test
+    void teletriagemAvisaAEnfermagemQueOPacienteAguardaContato() throws Exception {
+        Notificacao n = RegrasDeNotificacao.traduzir(
+                evento("TRIAGEM_ABERTA", "{\"queixaPrincipal\":\"Febre\",\"modalidade\":\"REMOTA\"}"), AGORA).orElseThrow();
+
+        assertThat(n.getTitulo()).isEqualTo("Nova teletriagem");
+        assertThat(n.getPerfisDestino()).containsExactly("ENFERMEIRO");
+        assertThat(n.getMensagem()).contains("Maria Silva").contains("Febre").contains("telefone ou vídeo");
+    }
+
+    @Test
     void riscoCriticoAvisaMedicoEEnfermagemEmDestaque() throws Exception {
         Notificacao n = RegrasDeNotificacao.traduzir(
                 evento("TRIAGEM_AVALIADA", "{\"classificacaoRisco\":\"CRITICO\"}"), AGORA).orElseThrow();

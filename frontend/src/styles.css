@@ -270,6 +270,8 @@ body {
 .form-inline { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--borda); }
 .registro-apagado { opacity: .7; }
 .etiqueta-triagem { color: #e8590c; }
+.etiqueta-remota { color: #0b7285; }
+@media (prefers-color-scheme: dark) { .etiqueta-remota { color: #66d9e8; } }
 .etiqueta-consulta { color: var(--primaria); }
 .etiqueta-exame { color: #9c36b5; }
 .etiqueta-medicamento { color: #1c7ed6; }

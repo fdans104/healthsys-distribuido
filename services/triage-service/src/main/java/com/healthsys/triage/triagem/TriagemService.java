@@ -80,7 +80,10 @@ public class TriagemService {
         this.relogio = relogio;
     }
 
-    /** RF14: o paciente chegou e entra na fila, com status PENDENTE (RN36). */
+    /**
+     * RF14: o paciente entra na fila, com status PENDENTE (RN36).
+     * Na teletriagem (modalidade REMOTA) ele não está na unidade: a enfermagem o avalia por telefone ou vídeo.
+     */
     @Transactional
     public TriagemResponse abrir(AberturaRequest req, Profissional quem, String authorization) {
         PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
@@ -88,7 +91,8 @@ public class TriagemService {
             throw new RegraNegocioException("Este paciente já tem uma triagem em andamento.");
         }
         Triagem triagem = repository.save(
-                new Triagem(paciente.id(), paciente.nome(), req.queixaPrincipal().trim(), quem, agora()));
+                new Triagem(paciente.id(), paciente.nome(), req.queixaPrincipal().trim(), req.modalidadeOuPadrao(),
+                        quem, agora()));
         Map<String, Object> dados = dadosDo(triagem);
         dados.put("queixaPrincipal", triagem.getQueixaPrincipal());
         eventos.registrar("TRIAGEM_ABERTA", triagem.getPacienteId(), triagem.getPacienteNome(), quem, dados);
@@ -171,6 +175,7 @@ public class TriagemService {
     private static Map<String, Object> dadosDo(Triagem t) {
         Map<String, Object> dados = new LinkedHashMap<>();
         dados.put("triagemId", t.getId());
+        dados.put("modalidade", t.getModalidade().name());
         dados.put("status", t.getStatus().name());
         dados.put("classificacaoRisco", t.getClassificacaoRisco() == null ? null : t.getClassificacaoRisco().name());
         return dados;

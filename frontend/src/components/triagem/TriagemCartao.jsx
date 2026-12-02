@@ -24,6 +24,7 @@ export default function TriagemCartao({
           <RiscoEtiqueta risco={t.classificacaoRisco} />
           {mostrarPaciente && <strong>{t.pacienteNome ?? `Paciente #${t.pacienteId}`}</strong>}
           <StatusEtiqueta status={t.status} />
+          {t.modalidade === 'REMOTA' && <span className="etiqueta etiqueta-remota">Teletriagem</span>}
         </div>
         <span className="num" title={formatarDataHora(t.abertaEm)}>
           {encerrada ? formatarDataHora(t.atualizadaEm) : `chegou ${tempoDesde(t.abertaEm)}`}
@@ -32,7 +33,11 @@ export default function TriagemCartao({
 
       <p className="registro-texto">Queixa: {t.queixaPrincipal}</p>
       {verDados && t.sintomas && <p className="registro-texto">Sintomas: {t.sintomas}</p>}
-      {verDados && sinais.length > 0 && <p className="linha-secundaria">{sinais.join(' · ')}</p>}
+      {verDados && sinais.length > 0 && (
+        <p className="linha-secundaria">
+          {t.modalidade === 'REMOTA' ? 'Informado pelo paciente: ' : ''}{sinais.join(' · ')}
+        </p>
+      )}
       <p className="linha-secundaria">
         Aberta por {t.abertaPorNome}{t.avaliadaPorNome ? ` · avaliada por ${t.avaliadaPorNome}` : ''}
         {encerrada && t.atualizadaPorNome ? ` · encerrada por ${t.atualizadaPorNome}` : ''}

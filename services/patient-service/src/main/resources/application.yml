@@ -63,6 +63,10 @@ spring:
 app:
   arquivos:
     dir: ${APP_ARQUIVOS_DIR:./dados/arquivos}
+  # LGPD: segredo de onde saem as chaves que cifram o CPF no banco (ver CifraDeCpf).
+  # Se ele mudar, os CPFs já gravados não podem mais ser lidos: em produção, guardar num cofre de segredos.
+  cpf:
+    segredo: ${CPF_SEGREDO:healthsys-dev-cpf-troque-em-producao-0123456789}
 
 # Caixa de saída: de quanto em quanto tempo procura eventos para enviar ao Kafka.
 eventos:

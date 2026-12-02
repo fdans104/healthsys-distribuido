@@ -14,7 +14,10 @@ import com.healthsys.monitoring.sinais.AlertaRepository;
 import com.healthsys.monitoring.sinais.PainelDeLeituras;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -59,6 +62,17 @@ public class LeitoService {
         this.relogio = relogio;
     }
 
+    /**
+     * Transação feita à mão onde há chamada a outro serviço: a chamada fica FORA da transação.
+     * Nos testes (sem Spring) não há gerenciador, e o código roda sem transação.
+     */
+    private TransactionOperations transacao = TransactionOperations.withoutTransaction();
+
+    @Autowired
+    void usarGerenciadorDeTransacoes(PlatformTransactionManager gerenciador) {
+        this.transacao = new TransactionTemplate(gerenciador);
+    }
+
     @Transactional(readOnly = true)
     public List<LeitoResponse> listar(int unidadeId) {
         return leitos.findByUnidadeIdOrderBySetorAscCodigoAsc(unidadeId).stream().map(LeitoResponse::de).toList();
@@ -95,8 +109,14 @@ public class LeitoService {
     }
 
     /** Internação: o paciente (confirmado no patient-service) passa a ocupar o leito. */
-    @Transactional
     public LeitoResponse ocupar(Integer id, OcupacaoRequest req, Profissional quem, String authorization) {
+        // Fora da transação: enquanto espera o patient-service (com novas tentativas), não segura conexão do banco.
+        PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
+        return transacao.execute(status -> ocuparComPaciente(id, req, quem, paciente));
+    }
+
+    private LeitoResponse ocuparComPaciente(Integer id, OcupacaoRequest req, Profissional quem,
+                                            PacienteResumo paciente) {
         Leito leito = buscar(id, quem.unidadeId());
         exigirVersaoAtual(leito, req.versao());
         if (leito.getStatus() == StatusLeito.OCUPADO) {
@@ -110,8 +130,6 @@ public class LeitoService {
             throw new RegraNegocioException(
                     "Este paciente já está internado no leito " + outro.getCodigo() + onde + ".");
         });
-        PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
-
         leito.ocupar(paciente.id(), paciente.nome(), quem, agora());
         Leito salvo = leitos.saveAndFlush(leito);
         // Leituras antigas (de antes da internação) não valem para este paciente.

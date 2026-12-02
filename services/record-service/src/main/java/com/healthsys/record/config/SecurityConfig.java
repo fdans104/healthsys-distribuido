@@ -1,5 +1,7 @@
 package com.healthsys.record.config;
 
+import com.healthsys.record.auditoria.FiltroDeAuditoria;
+import com.healthsys.record.auditoria.RegistroDeAcessos;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -9,6 +11,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
@@ -17,6 +20,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * - Registrar consulta, solicitar exame, prescrever e suspender medicamento: MEDICO.
  * - Registrar o resultado de um exame: MEDICO e ENFERMEIRO.
  * - Produtividade por profissional (agregado, sem pacientes): ADMIN e MEDICO.
+ * - Registro de acessos ao prontuário (LGPD): só ADMIN. Toda leitura do prontuário fica registrada,
+ *   inclusive as bloqueadas (FiltroDeAuditoria).
  * A ordem importa: a primeira regra que combinar com a requisição é a que vale.
  */
 @Configuration
@@ -24,8 +29,11 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, ErrosSegurancaHandler erros) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, ErrosSegurancaHandler erros,
+                                           RegistroDeAcessos registroDeAcessos) throws Exception {
         http
+                // Depois de ler o token e antes de checar o perfil: registra também os acessos negados (403).
+                .addFilterAfter(new FiltroDeAuditoria(registroDeAcessos), BearerTokenAuthenticationFilter.class)
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
@@ -35,6 +43,8 @@ public class SecurityConfig {
                         // Relatório agregado, sem pacientes: precisa vir antes de "/api/v1/prontuarios/**".
                         .requestMatchers(HttpMethod.GET, "/api/v1/prontuarios/relatorio/produtividade")
                                 .hasAnyRole("ADMIN", "MEDICO")
+                        // LGPD: quem acessou o prontuário. Só o administrador consulta (e ele não lê o prontuário).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/prontuarios/*/acessos").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/prontuarios/*/exames/*/resultado").hasAnyRole("MEDICO", "ENFERMEIRO")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/prontuarios/*/consultas",

@@ -22,7 +22,7 @@ e **como mostrar na apresentação**.
 | Critério | Onde está | Como demonstrar |
 | :--- | :--- | :--- |
 | **Desempenho (0,5):** respostas < 2 s | Cache Redis, índice de busca, paginação; teste de carga k6 (`testes-carga/`) | Rodar `docker compose --profile carga run --rm k6` e mostrar o p95 abaixo de 2 s (Grafana: painel de tempo de resposta) |
-| **Segurança (0,5):** criptografia, JWT, LGPD | BCrypt nas senhas, JWT validado em cada serviço, perfis no servidor, CPF mascarado, rodapé LGPD nos PDFs, relatórios sem nome de paciente, cache apagado ao sair | Tentar abrir o prontuário como recepcionista (bloqueado); mostrar a senha com hash no banco |
+| **Segurança (0,5):** criptografia, JWT, LGPD | BCrypt nas senhas, **CPF cifrado no banco (AES-256-GCM + índice HMAC)**, **registro de acessos** (quem abriu cada paciente, inclusive tentativas bloqueadas), JWT validado em cada serviço, perfis no servidor, CPF mascarado no CSV, rodapé LGPD nos PDFs, relatórios sem nome de paciente, cache apagado ao sair | Tentar abrir o prontuário como recepcionista (bloqueado) → entrar como ADMIN, ficha do paciente → aba **Acessos** mostra a tentativa bloqueada; no DBeaver, `SELECT cpf_cifrado FROM pacientes` (ilegível); senha com hash no banco |
 | **Escalabilidade (0,5):** várias escolas, milhares de alunos | **Multiunidade** (Hospital Central, UPA Norte), 10.000 pacientes, réplicas e autoescala | Usuário da UPA não vê a fila do Hospital Central; `--scale patient-service=3`; HPA no Kubernetes |
 | **UX (0,5):** interface responsiva, usabilidade | React; menu por perfil; avisos na hora; tela adaptada a celular | Abrir no celular ou diminuir a janela; mostrar a faixa de "sem conexão" |
 

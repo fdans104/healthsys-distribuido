@@ -43,6 +43,11 @@ public class Triagem {
     @Column(name = "paciente_nome", length = 150, updatable = false)
     private String pacienteNome;
 
+    /** Teletriagem: presencial ou remota (telefone ou vídeo). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10, updatable = false)
+    private ModalidadeTriagem modalidade;
+
     @Column(name = "queixa_principal", length = 500, nullable = false)
     private String queixaPrincipal;
 
@@ -99,6 +104,12 @@ public class Triagem {
 
     public Triagem(Integer pacienteId, String pacienteNome, String queixaPrincipal, Profissional quemAbriu,
                    LocalDateTime agora) {
+        this(pacienteId, pacienteNome, queixaPrincipal, ModalidadeTriagem.PRESENCIAL, quemAbriu, agora);
+    }
+
+    public Triagem(Integer pacienteId, String pacienteNome, String queixaPrincipal, ModalidadeTriagem modalidade,
+                   Profissional quemAbriu, LocalDateTime agora) {
+        this.modalidade = modalidade;
         this.unidadeId = quemAbriu.unidadeId();
         this.pacienteId = pacienteId;
         this.pacienteNome = pacienteNome;
@@ -139,6 +150,7 @@ public class Triagem {
     public Integer getId() { return id; }
     public Integer getPacienteId() { return pacienteId; }
     public String getPacienteNome() { return pacienteNome; }
+    public ModalidadeTriagem getModalidade() { return modalidade; }
     public String getQueixaPrincipal() { return queixaPrincipal; }
     public String getSintomas() { return sintomas; }
     public String getPressaoArterial() { return pressaoArterial; }

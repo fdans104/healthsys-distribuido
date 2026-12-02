@@ -195,6 +195,8 @@ spec:
             - { name: DB_HOST, value: "postgres-patient" }
             - { name: DB_PORT, value: "5432" }
             - { name: DB_NAME, value: "healthsys_patients" }
+            - name: CPF_SEGREDO
+              valueFrom: { secretKeyRef: { name: healthsys-segredos, key: CPF_SEGREDO } }
             - { name: DB_USER, value: "patient_user" }
             - name: DB_PASSWORD
               valueFrom: { secretKeyRef: { name: healthsys-segredos, key: PATIENT_DB_PASSWORD } }

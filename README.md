@@ -76,7 +76,7 @@ flowchart LR
 2. **Toda chamada** leva o token. O gateway barra quem não tem token válido, e **cada serviço confere o token de novo, localmente**: se o `auth-service` cair, quem já está logado continua trabalhando.
 3. **Comunicação síncrona (REST):** prontuário, triagem e monitoramento perguntam ao `patient-service` se o paciente existe, repassando o token.
 4. **Comunicação assíncrona (Kafka):** cada mudança importante vira um **evento**. O `notification-service` consome os eventos e avisa quem precisa agir, em tempo real.
-5. **Comunicação interna por gRPC (RNF04):** para conferir quem vai receber uma mensagem, o `notification-service` chama o `auth-service` por gRPC (contrato em `src/main/proto/profissionais.proto`), repassando o token do usuário no metadado `authorization`. Tem prazo de 2 s e circuit breaker.
+5. **Comunicação interna por gRPC (RNF04):** para conferir quem vai receber uma mensagem, o `notification-service` chama o `auth-service` por gRPC (contrato em `src/main/proto/profissionais.proto`), repassando o token do usuário no metadado `authorization`. Tem prazo de 5 s e circuit breaker.
 6. **Tempo real por WebSocket (RNF06):** cada tela abre **uma** conexão WebSocket (`/api/v1/notificacoes/ws`) por onde chegam notificações e mensagens, sem atualizar a página. Se o WebSocket for bloqueado, a tela usa Server-Sent Events como plano B.
 7. **IoT (MQTT):** os monitores dos leitos publicam os sinais vitais a cada 3 segundos; o `monitoring-service` mostra ao vivo e gera alertas.
 8. **Banco por serviço (RNF09):** nenhum serviço lê o banco do outro.
@@ -250,7 +250,7 @@ Todos os eventos têm o mesmo formato:
 | Reconexão automática | Monitoramento e simulador | Broker MQTT fora: tentam de novo a cada poucos segundos. |
 | Tela em tempo real com plano B | Site | Canal WebSocket caiu: reconecta sozinho; se o WebSocket for bloqueado, usa SSE; enquanto isso, confere a lista a cada 30 s. |
 | Operação offline | Site | Sem conexão: registros vão para a fila local e são sincronizados quando a conexão volta (RF22). |
-| Prazo + circuit breaker no gRPC | Notificações → auth | 2 s por chamada; com 50% de falhas o circuito abre por 10 s e a resposta é 503 na hora. |
+| Prazo + circuit breaker no gRPC | Notificações → auth | 5 s por chamada; com 50% de falhas o circuito abre por 10 s e a resposta é 503 na hora. |
 | Validação local do JWT | Todos os serviços | Login fora: quem já está logado continua trabalhando. |
 
 Os testes estão em [`testes-falhas/`](testes-falhas/LEIA-ME.md): um script derruba cada peça e confere o comportamento (cenários A a G), e há testes automáticos de resiliência em cada serviço.
@@ -436,7 +436,7 @@ Erros seguem o formato padrão RFC 7807 (*Problem Details*). Erros de validaçã
 | Método | Rota | Acesso | Descrição | Sucesso | Erros |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/v1/pacientes` | RECEPCIONISTA | Cadastra um paciente | `201` + header `Location` | `400`, `409` CPF já cadastrado |
-| `GET` | `/api/v1/pacientes?busca=&page=0&size=20&sort=nome,asc` | Todos os perfis | Uma página da lista; `busca` filtra por trecho do nome ou início do CPF | `200` | - |
+| `GET` | `/api/v1/pacientes?busca=&page=0&size=20&sort=nome,asc` | Todos os perfis | Uma página da lista; `busca` filtra por trecho do nome ou pelo CPF **completo** | `200` | - |
 | `GET` | `/api/v1/pacientes/{id}` | Todos os perfis | Busca um paciente | `200` | `404` |
 | `PUT` | `/api/v1/pacientes/{id}` | RECEPCIONISTA | Atualiza um paciente | `200` | `400`, `404`, `409` |
 | `DELETE` | `/api/v1/pacientes/{id}` | ADMIN | Remove um cadastro sem registros clínicos | `204` | `403`, `404`, `409` paciente com prontuário ou laudo |
@@ -462,7 +462,7 @@ A lista é paginada (a primeira página é a `0`):
 ```
 
 - Obrigatórios: `nome`, `cpf`, `dataNascimento` (formato `AAAA-MM-DD`, não pode estar no futuro) e `sexo` (`M`, `F` ou `O`).
-- O CPF é aceito com ou sem pontuação, tem os dígitos verificadores conferidos, é gravado só com números e deve ser único.
+- O CPF é aceito com ou sem pontuação, tem os dígitos verificadores conferidos e deve ser único. No banco ele fica **cifrado** (ver [Proteção de dados (LGPD)](#-proteção-de-dados-lgpd)), por isso a busca por CPF precisa dos 11 dígitos.
 - A resposta inclui a `idade`, calculada a partir da data de nascimento, e a `versao` do registro.
 - `GET /api/v1/pacientes/{id}` usa **cache distribuído no Redis** (10 minutos, descartado ao editar). Os outros serviços consultam o paciente a cada registro, então o cache tira carga do banco. Se o Redis cair, a leitura vai direto ao PostgreSQL.
 - No `PUT`, envie de volta a `versao` recebida. Se outra pessoa salvou o paciente antes, a API responde `409` e nada é gravado (RN54).
@@ -483,6 +483,28 @@ A lista é paginada (a primeira página é a `0`):
 - **Laudo** é dado clínico: só médico e enfermeiro enviam, listam e baixam.
 - O arquivo é gravado no volume Docker `patient-arquivos` com um nome gerado pelo servidor; o banco guarda nome original, tipo, tamanho, SHA-256 e quem enviou.
 - Todo PDF tem no rodapé quem gerou, quando, e o aviso de dados pessoais sensíveis (LGPD).
+
+### 🔏 Proteção de dados (LGPD)
+
+**CPF cifrado no banco.** O `patient-service` grava o CPF com **AES-256-GCM** (coluna `cpf_cifrado`, IV aleatório a cada gravação) e um **índice HMAC-SHA256** (coluna `cpf_indice`, `UNIQUE`). O índice permite buscar pelo CPF completo e impedir CPF repetido sem decifrar a tabela; quem copiar o banco ou um backup não lê o CPF de ninguém. A API continua devolvendo o CPF normal para quem tem acesso.
+
+- As duas chaves saem do segredo `CPF_SEGREDO` (mínimo 32 caracteres; o docker-compose tem um valor de desenvolvimento). **Se ele mudar, os CPFs já gravados não podem mais ser lidos**: em produção, guarde-o num cofre de segredos.
+- Bancos antigos são convertidos sozinhos pela migração `V6__cifrar_cpf` (Flyway em Java): cifra o CPF de quem já existe e apaga a coluna em texto puro.
+- O script de carga (`seed-pacientes`) usa o mesmo esquema e o mesmo segredo.
+
+**Registro de acessos.** Toda leitura de dados de um paciente fica registrada: quem (id, nome e perfil do token), quando, o quê, de qual IP e se foi **permitida ou bloqueada** (`403`). Cada serviço registra os acessos aos dados que ele mesmo guarda:
+
+| Serviço | Onde fica | O que é registrado |
+| :--- | :--- | :--- |
+| `patient-service` | tabela `acessos` (PostgreSQL, migração `V7`) | Dados cadastrais (`GET /pacientes/{id}`), ficha clínica (histórico, alergias, vacinas, atendimentos), ficha em PDF, foto e documentos |
+| `record-service` | coleção `acessos` (MongoDB) | Prontuário (consultas, exames, medicamentos) e prontuário em PDF |
+
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/pacientes/{id}/acessos` | ADMIN | Os 200 acessos mais recentes ao cadastro, à ficha clínica e aos documentos |
+| `GET` | `/api/v1/prontuarios/{id}/acessos` | ADMIN | Os 200 acessos mais recentes ao prontuário |
+
+Na tela: ficha do paciente → aba **Acessos** (só o administrador), com as duas listas juntas e o filtro "Só bloqueados". O registro é feito por um filtro dentro do Spring Security (`FiltroDeAuditoria`), depois da leitura do token e antes da checagem de perfil; por isso as tentativas bloqueadas também entram. A lista e a busca de pacientes não são registradas (não abrem um paciente específico).
 
 ### 📋 Ficha clínica (`patient-service`, só MEDICO e ENFERMEIRO)
 
@@ -519,12 +541,13 @@ Guardado no MongoDB, nas coleções `consultas`, `exames` e `medicamentos` (cada
 
 | Método | Rota | Acesso | Descrição |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/triagens` | RECEPCIONISTA, ENFERMEIRO | Coloca o paciente na fila. Corpo: `{ "pacienteId": 1, "queixaPrincipal": "Dor no peito há 1 hora" }` |
+| `POST` | `/api/v1/triagens` | RECEPCIONISTA, ENFERMEIRO | Coloca o paciente na fila. Corpo: `{ "pacienteId": 1, "queixaPrincipal": "Dor no peito há 1 hora", "modalidade": "PRESENCIAL" }` |
 | `GET` | `/api/v1/triagens?status=&pacienteId=` | RECEPCIONISTA, ENFERMEIRO, MEDICO | Lista na ordem da fila (filtros opcionais) |
 | `GET` | `/api/v1/triagens/{id}` | RECEPCIONISTA, ENFERMEIRO, MEDICO | Busca uma triagem |
 | `PUT` | `/api/v1/triagens/{id}/avaliacao` | ENFERMEIRO | Sinais vitais e risco (RF14, RF15). Corpo: `{ "sintomas": "...", "pressaoArterial": "120/80", "temperatura": 37.8, "frequenciaCardiaca": 92, "saturacao": 97, "classificacaoRisco": "ALTO", "versao": 0 }` |
 | `PUT` | `/api/v1/triagens/{id}/status` | conforme a regra abaixo | Muda o status. Corpo: `{ "status": "EM_ATENDIMENTO", "versao": 1 }` |
 
+- **Teletriagem:** `modalidade` é `PRESENCIAL` (padrão) ou `REMOTA`. Na remota, o paciente está em casa ou numa unidade sem enfermeiro classificador, e a enfermagem o avalia por telefone ou vídeo. Os sinais vitais são opcionais (só o que o paciente mediu), a fila mostra a etiqueta "Teletriagem" e a enfermagem recebe o aviso "Nova teletriagem". O resto do fluxo (risco, chamada do médico, finalização) é o mesmo.
 - Risco (RN38): `BAIXO`, `MEDIO`, `ALTO` ou `CRITICO`. Status (RN40): `PENDENTE`, `EM_ATENDIMENTO`, `FINALIZADA` ou `CANCELADA`.
 - Caminhos permitidos: `PENDENTE → EM_ATENDIMENTO` (só MEDICO e só com risco classificado), `EM_ATENDIMENTO → FINALIZADA` (só MEDICO), `EM_ATENDIMENTO → PENDENTE` (devolver à fila) e `PENDENTE`/`EM_ATENDIMENTO → CANCELADA` (recepção, enfermagem ou médico). Triagem finalizada ou cancelada não muda mais (`409`).
 - Um paciente só pode ter uma triagem ativa por vez (`409`).
@@ -573,7 +596,7 @@ Aba **Mensagens**: médicos e enfermeiros da mesma unidade conversam sobre os pa
 
 - **RN42:** recepção e administrador recebem `403`.
 - **RN43:** antes de gravar, o serviço pergunta ao `auth-service` **por gRPC** se o destinatário é um médico ou enfermeiro **ativo da mesma unidade** (`404` se não for). O nome e o perfil gravados vêm do token (quem envia) e do `auth-service` (quem recebe), nunca do corpo da requisição.
-- `auth-service` fora do ar: `503` na hora (prazo de 2 s e circuit breaker `authGrpc`, visível no Grafana).
+- `auth-service` fora do ar: `503` na hora (prazo de 5 s e circuit breaker `authGrpc`, visível no Grafana).
 
 ### 📴 Operação offline e sincronização (RF22, RNF25, RN52 a RN54)
 

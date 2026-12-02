@@ -28,6 +28,8 @@ metadata:
 type: Opaque
 stringData:
   JWT_SECRET: healthsys-dev-secret-troque-em-producao-0123456789
+  # LGPD: chaves que cifram o CPF no banco. Se mudar, os CPFs já gravados não podem mais ser lidos.
+  CPF_SEGREDO: healthsys-dev-cpf-troque-em-producao-0123456789
   AUTH_DB_PASSWORD: auth_pass
   PATIENT_DB_PASSWORD: patient_pass
   TRIAGE_DB_PASSWORD: triage_pass

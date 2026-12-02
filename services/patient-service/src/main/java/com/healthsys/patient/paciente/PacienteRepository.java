@@ -13,16 +13,17 @@ import java.util.List;
 /** A lista sem busca usa findAll(Pageable), herdado do JpaRepository. */
 public interface PacienteRepository extends JpaRepository<Paciente, Integer> {
 
-    boolean existsByCpf(String cpf);
+    /** O CPF é cifrado no banco: as buscas usam o índice (HMAC) do CPF, ver CifraDeCpf. */
+    boolean existsByCpfIndice(String cpfIndice);
 
     /** CPF já usado por OUTRO paciente (usado na atualização). */
-    boolean existsByCpfAndIdNot(String cpf, Integer id);
+    boolean existsByCpfIndiceAndIdNot(String cpfIndice, Integer id);
 
     /** Trecho do nome, sem diferenciar maiúsculas (índice trigram da migração V4). */
     Page<Paciente> findByNomeContainingIgnoreCase(String nome, Pageable pageable);
 
-    /** Início do CPF, só dígitos (índice de prefixo da migração V4). */
-    Page<Paciente> findByCpfStartingWith(String prefixoCpf, Pageable pageable);
+    /** CPF completo (índice UNIQUE da migração V6). */
+    Page<Paciente> findByCpfIndice(String cpfIndice, Pageable pageable);
 
     long countByCriadoEmGreaterThanEqualAndCriadoEmLessThan(LocalDateTime de, LocalDateTime ate);
 

@@ -1,0 +1,244 @@
+ENTREVISTA COM STAKEHOLDER (SIMULADA)
+Projeto: HealthSys Distribuído - Plataforma de Gestão Hospitalar
+Observação: persona e instituição fictícias, criadas para levantamento de requisitos.
+
+==================================================================
+1. PERSONA
+==================================================================
+
+Nome:        Dra. Helena Duarte Ribeiro (fictícia)
+Idade:       47 anos
+Cargo:       Diretora Assistencial da Rede Municipal de Saúde Vale Verde
+             (Hospital Municipal Vale Verde + UPA Norte)
+Formação:    Enfermeira, com especialização em Gestão Hospitalar e
+             10 anos de experiência em pronto-socorro
+Rotina:      Divide o dia entre reuniões com a secretaria de saúde,
+             visitas ao pronto-socorro e fechamento de indicadores.
+             Ainda assume plantão de coordenação de enfermagem aos sábados.
+
+Contexto da rede:
+- 1 hospital com 120 leitos (UTI, enfermaria e emergência) e 1 UPA.
+- Cerca de 350 atendimentos por dia no pronto-socorro.
+- 40 mil pacientes cadastrados, com crescimento de 8% ao ano.
+- Hoje usam um sistema antigo só para cadastro; triagem em papel,
+  prontuário dividido entre papel e planilhas, escala em grupo de WhatsApp.
+
+Objetivos:
+- Reduzir o tempo de espera de pacientes graves.
+- Ter uma visão única do paciente em qualquer unidade da rede.
+- Parar de perder informação entre turnos e entre unidades.
+- Cumprir a LGPD sem travar o atendimento.
+
+Frustrações:
+- "Descubro que um paciente crítico esperou 40 minutos só no dia seguinte."
+- "A internet da UPA cai e a recepção volta para o papel."
+- "Já vi prescreverem dipirona para paciente alérgico porque a alergia
+  estava anotada na ficha de outra unidade."
+
+==================================================================
+2. ENTREVISTA
+==================================================================
+
+Entrevistadores: equipe HealthSys
+Duração: 50 minutos
+Local: sala da diretoria, Hospital Municipal Vale Verde
+
+------------------------------------------------------------------
+Bloco A - O problema
+------------------------------------------------------------------
+
+Equipe: Como funciona hoje a chegada de um paciente no pronto-socorro?
+
+Helena: A recepção faz a ficha no sistema antigo e entrega um papel com
+a senha. A enfermagem chama pela ordem do papel, mede os sinais, classifica
+o risco com uma pulseira colorida e anota numa folha. O médico pega as
+folhas na bancada. Se a folha do paciente grave fica embaixo da pilha, ele
+espera mais do que devia.
+
+Equipe: Qual é o maior risco disso?
+
+Helena: Paciente grave esperando sem ninguém perceber. Quero que a fila se
+organize sozinha pela gravidade, e que o médico seja avisado na hora quando
+entra alguém crítico, sem depender de alguém ir até a sala dele.
+
+Equipe: Todo paciente precisa vir até a unidade para ser triado?
+
+Helena: Esse é outro problema. À noite a UPA Norte fica sem enfermeiro
+classificador, e muita gente vai ao pronto-socorro sem precisar. Quero que
+a enfermagem do hospital consiga fazer a triagem a distância, por telefone
+ou vídeo: o paciente conta os sintomas, informa o que conseguiu medir em
+casa, e a enfermeira classifica o risco. Se for grave, ele vem; se não for,
+é orientado. Mas tem que aparecer na mesma fila, com a mesma classificação,
+para o médico enxergar tudo junto.
+
+Equipe: E depois do atendimento, onde fica o registro?
+
+Helena: Consulta e prescrição ficam no papel; exame, em planilha do
+laboratório. Quando o paciente volta, ou vai para a UPA, ninguém acha nada.
+Preciso de um prontuário único na rede, como o Cartão SUS: o paciente é
+o mesmo em qualquer unidade.
+
+------------------------------------------------------------------
+Bloco B - Quem usa e o que cada um pode fazer
+------------------------------------------------------------------
+
+Equipe: Quem vai usar o sistema no dia a dia?
+
+Helena: Recepção, enfermagem, médicos e a administração. Cada um com o seu
+papel:
+- A recepção cadastra, corrige dados, marca consulta, faz o check-in e
+  coloca o paciente na fila. Não pode ver diagnóstico nem sinais vitais.
+- A enfermagem faz a triagem, aplica vacina, registra alergia, cuida dos
+  leitos e da higienização.
+- O médico atende, pede exame, prescreve, interna e dá alta.
+- A administração cuida de usuários, unidades, leitos e escala. Quero ver
+  números, não prontuário de ninguém.
+
+Equipe: Algum caso que fuja disso?
+
+Helena: Sim. O diretor clínico é médico e também administra o sistema.
+Ele precisa das duas coisas, mas o acesso clínico dele tem que continuar
+registrado como acesso de médico.
+
+Equipe: E se alguém tentar abrir um dado que não pode?
+
+Helena: O sistema bloqueia, e eu quero saber que a tentativa aconteceu.
+Para a LGPD preciso responder "quem abriu a ficha deste paciente e quando".
+
+------------------------------------------------------------------
+Bloco C - Situação do paciente e avisos
+------------------------------------------------------------------
+
+Equipe: Como a equipe sabe em que etapa o paciente está?
+
+Helena: Hoje, perguntando no corredor. Queria olhar o nome e saber na hora:
+aguardando triagem, aguardando médico, em atendimento, internado ou de alta.
+E isso tem que mudar sozinho conforme o atendimento anda, ninguém vai
+lembrar de atualizar um campo.
+
+Equipe: Que avisos automáticos fazem diferença para você?
+
+Helena: Em ordem de importância:
+1. Paciente crítico entrou na fila: avisar médico e enfermagem na hora.
+2. Paciente passou do tempo máximo de espera da cor dele.
+3. Prescrição de remédio a que o paciente é alérgico: alertar antes de gravar.
+4. Monitor do leito mostrando piora: alertar quem está de plantão.
+5. Resultado de exame pronto: avisar o médico que pediu.
+6. Leito liberado precisando de limpeza: avisar a enfermagem.
+
+Equipe: E o monitor dos leitos?
+
+Helena: Na UTI os monitores já medem tudo, mas ninguém fica olhando a tela
+o tempo todo. Quero um painel com os leitos ocupados e os sinais ao vivo,
+que avise quando algo sai do normal sem disparar alarme a cada segundo.
+Senão a equipe começa a ignorar.
+
+------------------------------------------------------------------
+Bloco D - Disponibilidade e desempenho
+------------------------------------------------------------------
+
+Equipe: O que acontece se o sistema cair?
+
+Helena: Hospital não fecha. Se uma parte do sistema parar, o resto tem que
+continuar. Se o prontuário estiver fora, a triagem não pode parar junto.
+
+Equipe: E quando cai a internet?
+
+Helena: Acontece toda semana na UPA. A recepção precisa continuar
+cadastrando e abrindo triagem, a enfermagem continua registrando, e quando
+a conexão volta tudo sobe sozinho. Se duas pessoas mexerem no mesmo
+cadastro, não pode uma apagar o que a outra fez sem ninguém saber.
+
+Equipe: Qual tempo de resposta é aceitável?
+
+Helena: A busca de paciente tem que ser imediata. Com fila cheia ninguém
+espera tela carregando. Digamos que quase tudo em menos de 2 segundos,
+mesmo no horário de pico, com os 40 mil cadastros que temos hoje.
+
+Equipe: Planos de crescimento?
+
+Helena: A prefeitura quer abrir mais duas UPAs em dois anos. O sistema tem
+que aguentar novas unidades sem refazer nada, e cada unidade vê a sua fila,
+os seus leitos e a sua escala.
+
+------------------------------------------------------------------
+Bloco E - Gestão, escala e relatórios
+------------------------------------------------------------------
+
+Equipe: Como é feita a escala de plantão?
+
+Helena: Planilha e WhatsApp. Já tivemos médico escalado em dois lugares ao
+mesmo tempo e plantão descoberto sem ninguém saber. Quero escalar num
+calendário, que o sistema impeça conflito e avise quando alguém não chegou.
+
+Equipe: Que relatórios você usa?
+
+Helena: Cada um precisa de uma visão:
+- Eu e a administração: ocupação dos leitos, volume de atendimentos,
+  absenteísmo nas consultas, horas de plantão cumpridas.
+- Médicos: fila por gravidade, tempo de espera, alertas.
+- Enfermagem: alertas ativos, leitos em higienização.
+- Recepção: consultas do dia, check-ins e faltas.
+E sem nome de paciente nos relatórios gerenciais.
+
+Equipe: E as faltas em consultas?
+
+Helena: Uns 25% faltam. Quero saber por médico e liberar o horário
+automaticamente quando o paciente não aparece.
+
+------------------------------------------------------------------
+Bloco F - Proteção de dados
+------------------------------------------------------------------
+
+Equipe: Quais as preocupações com dados?
+
+Helena: Dados de saúde são sensíveis pela LGPD. Preciso de:
+- Senhas protegidas e acesso só com login.
+- CPF e dados sensíveis protegidos no banco: se alguém copiar um backup,
+  não pode ler.
+- Registro de quem acessou cada paciente, inclusive tentativas bloqueadas.
+- Exportações (CSV, PDF) com CPF mascarado e aviso de dado sensível.
+- Ao sair do sistema, nada de paciente fica guardado no computador.
+
+------------------------------------------------------------------
+Bloco G - Fechamento
+------------------------------------------------------------------
+
+Equipe: Se o sistema resolvesse uma coisa só, qual seria?
+
+Helena: Nenhum paciente grave esperando sem que alguém saiba. O resto é
+consequência.
+
+Equipe: Como você vai saber que deu certo?
+
+Helena: Três números: tempo médio até o médico atender um paciente
+vermelho, nenhuma prescrição para alérgico e a UPA sem voltar ao papel
+quando cair a internet.
+
+==================================================================
+3. REQUISITOS LEVANTADOS × HEALTHSYS
+==================================================================
+
+Necessidade da stakeholder                     | Situação no HealthSys
+-----------------------------------------------|-------------------------------------------
+Fila ordenada por gravidade                    | Feito (triage-service)
+Teletriagem por telefone ou vídeo              | Feito (modalidade REMOTA na triagem)
+Aviso imediato de paciente crítico             | Feito (Kafka + WebSocket)
+Prontuário único na rede                       | Feito (record-service, multiunidade)
+Perfis com permissões separadas                | Feito (SecurityConfig de cada serviço)
+Médico que também é administrador              | A fazer (vários perfis por usuário)
+Registro de acessos (LGPD)                     | Feito (patient-service e record-service)
+Situação do paciente atualizada sozinha        | A fazer (estado por eventos do Kafka)
+Aviso de espera acima do limite do risco       | A fazer
+Alerta de alergia ao prescrever                | A fazer
+Sinais vitais ao vivo sem chuva de alertas     | Feito (MQTT + regra de repetição)
+Resultado de exame avisa quem pediu            | Feito
+Tolerância a falhas entre serviços             | Feito (circuit breaker, outbox, DLT)
+Funcionar sem internet e sincronizar           | Feito (modo offline, conflito RN54)
+Respostas em menos de 2 s                      | A comprovar (rodar teste de carga k6)
+Novas unidades sem refazer o sistema           | Feito (multiunidade, réplicas, Kubernetes)
+Escala sem conflito e aviso de ausência        | Feito (escala de plantão)
+Relatórios por perfil                          | Parcial (aba Relatórios; faltam painéis por perfil no Grafana)
+Absenteísmo e liberação automática de horário  | Feito (agenda, marcador de faltas)
+CPF protegido no banco                         | Feito (AES-256-GCM + índice HMAC)
+Nada de paciente guardado ao sair              | Feito (cache local apagado no logout)

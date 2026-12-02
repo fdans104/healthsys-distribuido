@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { pacientesApi, prontuarioApi } from '../api.js';
 import useAvisos, { Faixas } from '../hooks/useAvisos.jsx';
-import { podeVerAnexos, podeVerClinico, podeVerTriagens } from '../permissoes.js';
+import { podeVerAcessos, podeVerAnexos, podeVerClinico, podeVerTriagens } from '../permissoes.js';
 import { ROTULO_SEXO, formatarCpf, formatarData } from '../formatos.js';
 import FotoPaciente from './FotoPaciente.jsx';
 import AbaDados from './ficha/AbaDados.jsx';
@@ -14,6 +14,7 @@ import AbaConsultas from './ficha/AbaConsultas.jsx';
 import AbaExames from './ficha/AbaExames.jsx';
 import AbaMedicamentos from './ficha/AbaMedicamentos.jsx';
 import AbaTriagens from './ficha/AbaTriagens.jsx';
+import AbaAcessos from './ficha/AbaAcessos.jsx';
 
 // As abas clínicas só existem para médicos e enfermeiros (dado clínico é sigiloso).
 const ABAS_CLINICAS = [
@@ -36,6 +37,7 @@ export default function FichaPaciente({ paciente, usuarioLogado, onVoltar, onEdi
     ...(verAnexos ? [{ id: 'documentos', rotulo: 'Documentos' }] : []),
     ...(verClinico ? ABAS_CLINICAS : []),
     ...(podeVerTriagens(perfil) ? [{ id: 'triagens', rotulo: 'Triagens' }] : []),
+    ...(podeVerAcessos(perfil) ? [{ id: 'acessos', rotulo: 'Acessos' }] : []),
   ];
   const [aba, setAba] = useState(verClinico ? 'historico' : 'dados');
   const { aviso, erro, setErro, mostrarAviso } = useAvisos();
@@ -124,6 +126,7 @@ export default function FichaPaciente({ paciente, usuarioLogado, onVoltar, onEdi
           {aba === 'exames' && <AbaExames {...propsAba} />}
           {aba === 'medicamentos' && <AbaMedicamentos {...propsAba} />}
           {aba === 'triagens' && <AbaTriagens {...propsAba} />}
+          {aba === 'acessos' && <AbaAcessos {...propsAba} />}
         </section>
       </main>
     </>

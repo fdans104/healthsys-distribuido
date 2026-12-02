@@ -14,6 +14,9 @@ export const podeExcluirPaciente = (perfil) => perfil === 'ADMIN';
 export const podeVerAnexos = (perfil) => ['RECEPCIONISTA', 'MEDICO', 'ENFERMEIRO'].includes(perfil);
 export const podeEnviarLaudo = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 
+// LGPD: quem abriu os dados de cada paciente. Só o administrador consulta.
+export const podeVerAcessos = (perfil) => perfil === 'ADMIN';
+
 // Dado clínico é sigiloso: só médicos e enfermeiros veem o histórico.
 export const podeVerClinico = (perfil) => perfil === 'MEDICO' || perfil === 'ENFERMEIRO';
 

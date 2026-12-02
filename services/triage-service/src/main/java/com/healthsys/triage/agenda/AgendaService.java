@@ -17,7 +17,10 @@ import com.healthsys.triage.profissional.ProfissionalResumo;
 import com.healthsys.triage.triagem.Profissional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -79,7 +82,17 @@ public class AgendaService {
         this.relogio = relogio;
     }
 
-    @Transactional
+    /**
+     * Transação feita à mão onde há chamada a outro serviço: a chamada fica FORA da transação.
+     * Nos testes (sem Spring) não há gerenciador, e o código roda sem transação.
+     */
+    private TransactionOperations transacao = TransactionOperations.withoutTransaction();
+
+    @Autowired
+    void usarGerenciadorDeTransacoes(PlatformTransactionManager gerenciador) {
+        this.transacao = new TransactionTemplate(gerenciador);
+    }
+
     public AgendamentoResponse agendar(AgendamentoRequest req, Profissional quem, String authorization) {
         LocalDateTime inicio = req.inicio().truncatedTo(ChronoUnit.MINUTES);
         if (inicio.isBefore(agora().truncatedTo(ChronoUnit.MINUTES))) {
@@ -89,18 +102,20 @@ public class AgendaService {
         LocalDateTime fim = inicio.plusMinutes(duracao);
         String sala = normalizarSala(req.sala());
 
+        // Fora da transação: enquanto espera os outros serviços, não segura conexão do banco.
         PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
         ProfissionalResumo medico = profissionais.buscar(req.medicoId(), authorization);
         if (!"MEDICO".equals(medico.perfil())) {
             throw new DadosInvalidosException("medicoId", "A consulta precisa ser marcada com um médico.");
         }
-        recusarConflito(quem.unidadeId(), medico, sala, paciente, inicio, fim);
-
-        // saveAndFlush: se outra marcação passou na frente, a constraint do banco recusa já aqui.
-        Agendamento consulta = repository.saveAndFlush(new Agendamento(paciente.id(), paciente.nome(), medico.id(),
-                medico.nome(), medico.especialidade(), sala, inicio, fim, novoCodigo(), quem, agora()));
-        registrarEvento("CONSULTA_AGENDADA", consulta, quem);
-        return AgendamentoResponse.de(consulta);
+        return transacao.execute(status -> {
+            recusarConflito(quem.unidadeId(), medico, sala, paciente, inicio, fim);
+            // saveAndFlush: se outra marcação passou na frente, a constraint do banco recusa já aqui.
+            Agendamento consulta = repository.saveAndFlush(new Agendamento(paciente.id(), paciente.nome(), medico.id(),
+                    medico.nome(), medico.especialidade(), sala, inicio, fim, novoCodigo(), quem, agora()));
+            registrarEvento("CONSULTA_AGENDADA", consulta, quem);
+            return AgendamentoResponse.de(consulta);
+        });
     }
 
     /** Calendário. O médico vê só as próprias consultas, sem o código de check-in. */

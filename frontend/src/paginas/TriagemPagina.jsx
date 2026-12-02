@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { triagemApi } from '../api.js';
+import { ouvirTempoReal } from '../tempoReal.js';
 import useAvisos, { Faixas } from '../hooks/useAvisos.jsx';
 import { podeAbrirTriagem } from '../permissoes.js';
 import { ROTULO_STATUS_TRIAGEM } from '../formatos.js';
@@ -35,8 +36,9 @@ export default function TriagemPagina({ usuarioLogado }) {
   const [janela, setJanela] = useState(null); // { tipo: 'nova' } ou { tipo: 'avaliar', triagem }
   const { aviso, erro, setErro, mostrarAviso } = useAvisos();
 
-  async function carregar() {
-    setCarregando(true);
+  // silencioso: atualização automática, sem mostrar "carregando" (a fila não pisca na tela).
+  async function carregar(silencioso = false) {
+    if (!silencioso) setCarregando(true);
     try {
       setTriagens(await triagemApi.listar());
       setErro('');
@@ -47,11 +49,21 @@ export default function TriagemPagina({ usuarioLogado }) {
     }
   }
 
-  // Carrega ao abrir e atualiza a fila sozinha a cada 30 segundos.
+  // Carrega ao abrir e atualiza a fila na hora em que chega um aviso da triagem (paciente na fila, risco
+  // classificado, paciente chamado...), pelo canal em tempo real. A cada 30 segundos confere de novo, para o caso
+  // de um aviso não ter sido para este perfil ou de o canal estar fora.
   useEffect(() => {
     carregar();
-    const t = setInterval(carregar, 30000);
-    return () => clearInterval(t);
+    const t = setInterval(() => carregar(true), 30000);
+    const pararAvisos = ouvirTempoReal('notificacao', (n) => {
+      if (n?.secao === 'triagem') carregar(true);
+    });
+    const pararReconexao = ouvirTempoReal('reconectado', () => carregar(true));
+    return () => {
+      clearInterval(t);
+      pararAvisos();
+      pararReconexao();
+    };
   }, []);
 
   async function mudarStatus(triagem, status) {

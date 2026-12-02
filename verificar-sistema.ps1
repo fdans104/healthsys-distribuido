@@ -281,6 +281,19 @@ if (-not $tokAdmin) {
         Resultado "Ficha em PDF" ($pdf.Status -eq 200 -and $pdf.Texto.StartsWith("%PDF")) "HTTP $($pdf.Status)"
         $adminClinico = Chamar "GET" "/api/v1/pacientes/$pacId/historico" $null $tokAdmin
         Resultado "Administrador não vê dado clínico (403, RN18)" ($adminClinico.Status -eq 403) (Resumo $adminClinico)
+        # LGPD: CPF cifrado no banco continua achável pelo CPF completo; todo acesso fica registrado.
+        $porCpf = Chamar "GET" "/api/v1/pacientes?busca=$cpf&page=0&size=20" $null $tokens["recep"]
+        Resultado "Busca pelo CPF completo (CPF cifrado no banco)" ($porCpf.Status -eq 200 -and $porCpf.Json.totalElementos -eq 1) (Resumo $porCpf)
+        $recepProntuario = Chamar "GET" "/api/v1/prontuarios/$pacId" $null $tokens["recep"]
+        Resultado "Recepção não abre o prontuário (403)" ($recepProntuario.Status -eq 403) (Resumo $recepProntuario)
+        $acessos = Chamar "GET" "/api/v1/pacientes/$pacId/acessos" $null $tokAdmin
+        $negadoAdmin = @($acessos.Json | Where-Object { $_.negado -and $_.recurso -eq "FICHA_CLINICA" }).Count -ge 1
+        Resultado "Registro de acessos mostra a tentativa bloqueada (LGPD)" ($acessos.Status -eq 200 -and $negadoAdmin) (Resumo $acessos)
+        $acessosPront = Chamar "GET" "/api/v1/prontuarios/$pacId/acessos" $null $tokAdmin
+        $negadoRecep = @($acessosPront.Json | Where-Object { $_.negado -and $_.usuarioPerfil -eq "RECEPCIONISTA" }).Count -ge 1
+        Resultado "Registro de acessos ao prontuário mostra a recepção bloqueada" ($acessosPront.Status -eq 200 -and $negadoRecep) (Resumo $acessosPront)
+        $medAcessos = Chamar "GET" "/api/v1/pacientes/$pacId/acessos" $null $tokens["med"]
+        Resultado "Só o administrador consulta o registro de acessos (403)" ($medAcessos.Status -eq 403) (Resumo $medAcessos)
     }
 
     # ---------- 4. WebSocket + Kafka ----------

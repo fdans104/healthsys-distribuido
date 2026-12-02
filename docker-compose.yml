@@ -14,6 +14,10 @@ x-auth-db-env: &auth-db-env
   DB_USER: auth_user
   DB_PASSWORD: auth_pass
 
+# LGPD: segredo das chaves que cifram o CPF no banco (patient-service e script de carga usam o mesmo).
+x-cpf-env: &cpf-env
+  CPF_SEGREDO: ${CPF_SEGREDO:-healthsys-dev-cpf-troque-em-producao-0123456789}
+
 x-patient-db-env: &patient-db-env
   DB_HOST: postgres-patient
   DB_PORT: 5432
@@ -38,6 +42,16 @@ x-monitoring-db-env: &monitoring-db-env
 # Endereço do Kafka dentro da rede do Docker (mensageria entre os serviços).
 x-kafka-env: &kafka-env
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+# Limite de memória dos 7 serviços Java (o mesmo do Kubernetes, infra/k8s/20-servicos.yaml).
+# Sem limite, cada JVM pode reservar até 1/4 da RAM da máquina e os 7 juntos travam o Docker.
+x-java-limite: &java-limite
+  mem_limit: 768m
+
+# A JVM usa até 75% do limite acima para o heap (sobra espaço para threads e metaspace)
+# e, se a memória acabar, encerra o processo para o Docker reiniciar (restart: always).
+x-java-env: &java-env
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
 
 services:
   # Banco do auth-service (usuários e login). No seu computador: localhost:5432.
@@ -216,8 +230,9 @@ services:
     build: ./services/api-gateway
     container_name: healthsys-api-gateway
     restart: always
+    <<: *java-limite
     environment:
-      <<: *jwt-env
+      <<: [*jwt-env, *java-env]
       AUTH_SERVICE_URL: http://auth-service:8081
       PATIENT_SERVICE_URL: http://patient-service:8082
       RECORD_SERVICE_URL: http://record-service:8083
@@ -241,8 +256,9 @@ services:
     build: ./services/auth-service
     container_name: healthsys-auth-service
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*auth-db-env, *jwt-env]
+      <<: [*auth-db-env, *jwt-env, *java-env]
       # E-mails de confirmação de conta e de recuperação de senha (caem no Mailpit).
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
@@ -263,8 +279,9 @@ services:
     # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
     # (docker compose up -d --scale patient-service=3). O acesso é só pelo API Gateway.
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*patient-db-env, *jwt-env, *kafka-env]
+      <<: [*patient-db-env, *jwt-env, *kafka-env, *cpf-env, *java-env]
       # Cache distribuído: a ficha do paciente fica guardada no Redis por 10 minutos.
       REDIS_HOST: redis
       # Foto e anexos dos pacientes (ficam no volume abaixo e sobrevivem a reinícios).
@@ -287,8 +304,9 @@ services:
     # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
     # (docker compose up -d --scale record-service=3). O acesso é só pelo API Gateway.
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*jwt-env, *kafka-env]
+      <<: [*jwt-env, *kafka-env, *java-env]
       MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_records?authSource=admin
       PATIENT_SERVICE_URL: http://patient-service:8082
     depends_on:
@@ -304,8 +322,9 @@ services:
     # Sem container_name e sem porta no computador: assim dá para subir várias réplicas
     # (docker compose up -d --scale triage-service=3). O acesso é só pelo API Gateway.
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*triage-db-env, *jwt-env, *kafka-env]
+      <<: [*triage-db-env, *jwt-env, *kafka-env, *java-env]
       PATIENT_SERVICE_URL: http://patient-service:8082
       AUTH_SERVICE_URL: http://auth-service:8081
     depends_on:
@@ -326,8 +345,9 @@ services:
     build: ./services/notification-service
     container_name: healthsys-notification-service
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*jwt-env, *kafka-env]
+      <<: [*jwt-env, *kafka-env, *java-env]
       MONGO_URI: mongodb://mongouser:mongopass@mongodb:27017/healthsys_notifications?authSource=admin
       # gRPC (RNF04): confere no auth-service quem vai receber uma mensagem entre profissionais (RF17).
       AUTH_GRPC_ENDERECO: auth-service:9091
@@ -345,8 +365,9 @@ services:
     build: ./services/monitoring-service
     container_name: healthsys-monitoring-service
     restart: always
+    <<: *java-limite
     environment:
-      <<: [*monitoring-db-env, *jwt-env, *kafka-env]
+      <<: [*monitoring-db-env, *jwt-env, *kafka-env, *java-env]
       PATIENT_SERVICE_URL: http://patient-service:8082
       MQTT_URL: tcp://mosquitto:1883
     ports:
@@ -396,7 +417,7 @@ services:
     build: ./infra/seed
     profiles: [carga]
     environment:
-      <<: *patient-db-env
+      <<: [*patient-db-env, *cpf-env]
       QUANTIDADE: ${QUANTIDADE:-10000}
     depends_on:
       postgres-patient:

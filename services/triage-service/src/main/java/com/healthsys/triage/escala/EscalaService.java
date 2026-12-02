@@ -14,7 +14,10 @@ import com.healthsys.triage.relatorio.Periodo;
 import com.healthsys.triage.triagem.Profissional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -64,7 +67,17 @@ public class EscalaService {
         this.relogio = relogio;
     }
 
-    @Transactional
+    /**
+     * Transação feita à mão onde há chamada a outro serviço: a chamada fica FORA da transação.
+     * Nos testes (sem Spring) não há gerenciador, e o código roda sem transação.
+     */
+    private TransactionOperations transacao = TransactionOperations.withoutTransaction();
+
+    @Autowired
+    void usarGerenciadorDeTransacoes(PlatformTransactionManager gerenciador) {
+        this.transacao = new TransactionTemplate(gerenciador);
+    }
+
     public PlantaoResponse escalar(PlantaoRequest req, Profissional quem, String authorization) {
         LocalDateTime inicio = req.inicio().truncatedTo(ChronoUnit.MINUTES);
         LocalDateTime fim = req.fim().truncatedTo(ChronoUnit.MINUTES);
@@ -78,18 +91,21 @@ public class EscalaService {
             throw new DadosInvalidosException("fim", "Um plantão dura no máximo 24 horas.");
         }
         // O auth-service só devolve profissionais ativos da unidade de quem pergunta.
+        // Fora da transação: enquanto espera o auth-service, não segura conexão do banco.
         ProfissionalResumo profissional = profissionais.buscar(req.profissionalId(), authorization);
-        repository.findByProfissionalIdAndInicioLessThanAndFimGreaterThan(profissional.id(), fim, inicio).stream()
-                .findFirst()
-                .ifPresent(outro -> {
-                    throw new RegraNegocioException(profissional.nome() + " já está escalado(a) de "
-                            + outro.getInicio().format(DIA_E_HORA) + " até " + outro.getFim().format(DIA_E_HORA) + ".");
-                });
-
-        Plantao plantao = repository.saveAndFlush(new Plantao(profissional.id(), profissional.nome(),
-                profissional.perfil(), req.setor(), inicio, fim, quem, agora()));
-        registrarEvento("PLANTAO_ATRIBUIDO", plantao, quem);
-        return PlantaoResponse.de(plantao);
+        return transacao.execute(status -> {
+            repository.findByProfissionalIdAndInicioLessThanAndFimGreaterThan(profissional.id(), fim, inicio).stream()
+                    .findFirst()
+                    .ifPresent(outro -> {
+                        throw new RegraNegocioException(profissional.nome() + " já está escalado(a) de "
+                                + outro.getInicio().format(DIA_E_HORA) + " até " + outro.getFim().format(DIA_E_HORA)
+                                + ".");
+                    });
+            Plantao plantao = repository.saveAndFlush(new Plantao(profissional.id(), profissional.nome(),
+                    profissional.perfil(), req.setor(), inicio, fim, quem, agora()));
+            registrarEvento("PLANTAO_ATRIBUIDO", plantao, quem);
+            return PlantaoResponse.de(plantao);
+        });
     }
 
     /** Escala para o calendário. Filtros opcionais por setor e profissional. */

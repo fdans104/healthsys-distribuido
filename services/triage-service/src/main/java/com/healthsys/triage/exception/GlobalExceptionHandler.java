@@ -68,6 +68,12 @@ public class GlobalExceptionHandler {
             if (causa instanceof SQLException sql && "23P01".equals(sql.getSQLState())) {
                 return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, horarioOcupado(sql.getMessage()));
             }
+            // Índice único da migração V7: duas aberturas simultâneas da triagem do mesmo paciente.
+            if (causa instanceof SQLException sql && "23505".equals(sql.getSQLState())
+                    && String.valueOf(sql.getMessage()).contains("ux_triagens_uma_ativa_por_paciente")) {
+                return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                        "Este paciente já tem uma triagem em andamento.");
+            }
         }
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Dados conflitam com um registro existente.");
     }

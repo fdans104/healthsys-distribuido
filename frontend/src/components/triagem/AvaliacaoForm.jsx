@@ -3,7 +3,10 @@ import { triagemApi } from '../../api.js';
 import { RISCOS } from '../../formatos.js';
 import Campo from '../Campo.jsx';
 
-/** RF14/RF15: a enfermagem registra sintomas, sinais vitais e a classificação de risco. */
+/**
+ * RF14/RF15: a enfermagem registra sintomas, sinais vitais e a classificação de risco.
+ * Na teletriagem os sinais vitais são opcionais: só o que o paciente conseguiu medir em casa.
+ */
 export default function AvaliacaoForm({ triagem, onAvaliada, onConflito, onCancelar }) {
   const [campos, setCampos] = useState({
     sintomas: triagem.sintomas ?? '',
@@ -21,6 +24,7 @@ export default function AvaliacaoForm({ triagem, onAvaliada, onConflito, onCance
     setCampos({ ...campos, [e.target.name]: e.target.value });
   }
 
+  const remota = triagem.modalidade === 'REMOTA';
   const numeroOuNulo = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
 
   async function enviar(e) {
@@ -54,10 +58,16 @@ export default function AvaliacaoForm({ triagem, onAvaliada, onConflito, onCance
   return (
     <form onSubmit={enviar} noValidate>
       <p className="linha-secundaria">Queixa principal: {triagem.queixaPrincipal}</p>
+      {remota && (
+        <p className="linha-secundaria">
+          Teletriagem: avalie por telefone ou vídeo. Preencha os sinais vitais só se o paciente tiver medido.
+        </p>
+      )}
 
       <Campo rotulo="Sintomas" erro={errosCampo.sintomas}>
         <textarea name="sintomas" rows={3} value={campos.sintomas} onChange={alterar}
-                  placeholder="O que o paciente relata e o que foi observado" />
+                  placeholder={remota ? 'O que o paciente relata e o que foi observado na chamada'
+                                            : 'O que o paciente relata e o que foi observado'} />
       </Campo>
 
       <div className="campo-quatro">

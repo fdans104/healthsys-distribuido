@@ -44,7 +44,7 @@ export default function EscolherPaciente({ paciente, aoEscolher, fixo = false, e
 
   return (
     <Campo rotulo="Paciente" erro={erro}>
-      <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome ou o CPF" autoFocus />
+      <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Digite o nome ou o CPF completo" autoFocus />
       {resultados.length > 0 && (
         <ul className="sugestoes">
           {resultados.map((p) => (

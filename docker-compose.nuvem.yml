@@ -1,0 +1,135 @@
+# Ajustes para publicar o HealthSys numa VM na nuvem (ex.: Oracle Cloud Always Free).
+# Este arquivo NÃO substitui o docker-compose.yml: ele é aplicado por cima dele.
+#
+#     docker compose -f docker-compose.yml -f docker-compose.nuvem.yml up -d --build
+#
+# O que muda em relação ao ambiente de desenvolvimento:
+# - Só o Caddy fica aberto para a internet (portas 80 e 443), com HTTPS automático (Let's Encrypt).
+# - Bancos, Redis, Kafka e os serviços internos deixam de ter porta no computador.
+# - Ferramentas da equipe (Kafka UI, Prometheus, Mailpit) só abrem dentro da VM: acesso por túnel SSH.
+# - Segredos obrigatórios no .env (ver .env.nuvem.exemplo): sem eles, nada sobe.
+# Passo a passo da VM: docs/implantacao-nuvem.md, seção "Implantação gratuita na Oracle Cloud".
+# Precisa do Docker Compose 2.24 ou mais novo (por causa do "!reset" e do "!override").
+
+# Os serviços Java recusam subir com o segredo de desenvolvimento que está público no GitHub.
+x-segredos: &segredos
+  JWT_SECRET: "${JWT_SECRET:?defina JWT_SECRET no .env (ver .env.nuvem.exemplo)}"
+
+services:
+  # ---------- Porta de entrada: o único container aberto para a internet ----------
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: healthsys-caddy
+    restart: always
+    environment:
+      DOMINIO: "${DOMINIO:?defina DOMINIO no .env (ex.: healthsys.duckdns.org)}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    volumes:
+      - ./infra/nuvem/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # certificados: guardar para não pedir de novo a cada reinício
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - grafana
+    networks:
+      - healthsys-net
+
+  # O site passa a ser acessado só pelo Caddy (https://DOMINIO).
+  frontend:
+    ports: !reset []
+
+  # ---------- Serviços: sem porta no computador, acesso só pelo gateway ----------
+  api-gateway:
+    ports: !reset []
+    environment:
+      <<: *segredos
+
+  auth-service:
+    ports: !reset []
+    environment:
+      <<: *segredos
+      # Links dos e-mails (confirmar conta, redefinir senha) apontam para o endereço público.
+      APP_URL: https://${DOMINIO}
+      # O administrador criado na primeira subida não pode usar a senha do README (admin123).
+      ADMIN_SENHA: "${ADMIN_SENHA:?defina ADMIN_SENHA no .env (ver .env.nuvem.exemplo)}"
+
+  patient-service:
+    environment:
+      <<: *segredos
+      CPF_SEGREDO: "${CPF_SEGREDO:?defina CPF_SEGREDO no .env (ver .env.nuvem.exemplo)}"
+
+  record-service:
+    environment:
+      <<: *segredos
+
+  triage-service:
+    environment:
+      <<: *segredos
+
+  notification-service:
+    ports: !reset []
+    environment:
+      <<: *segredos
+
+  monitoring-service:
+    ports: !reset []
+    environment:
+      <<: *segredos
+
+  # O script de carga cifra o CPF com a mesma chave do patient-service.
+  seed-pacientes:
+    environment:
+      CPF_SEGREDO: "${CPF_SEGREDO:?defina CPF_SEGREDO no .env (ver .env.nuvem.exemplo)}"
+
+  # ---------- Bancos, cache e mensageria: nunca expostos ----------
+  postgres-auth:
+    ports: !reset []
+  postgres-patient:
+    ports: !reset []
+  postgres-triage:
+    ports: !reset []
+  postgres-monitoring:
+    ports: !reset []
+  mongodb:
+    ports: !reset []
+  redis:
+    ports: !reset []
+
+  # ---------- Ferramentas da equipe: só dentro da VM (127.0.0.1) ----------
+  # Para abrir no seu computador:  ssh -i chave.key -L 8090:localhost:8090 -L 9090:localhost:9090 -L 8025:localhost:8025 ubuntu@IP
+  # e acesse http://localhost:8090 (Kafka UI), http://localhost:9090 (Prometheus), http://localhost:8025 (Mailpit).
+  kafka-ui:
+    ports: !override
+      - "127.0.0.1:8090:8080"
+  prometheus:
+    ports: !override
+      - "127.0.0.1:9090:9090"
+  mailpit:
+    ports: !override
+      - "127.0.0.1:8025:8025"
+  mosquitto:
+    ports: !override
+      - "127.0.0.1:1883:1883"
+
+  # ---------- Grafana: aberto em https://DOMINIO/grafana, com senha própria ----------
+  grafana:
+    ports: !reset []
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_SENHA:?defina GRAFANA_SENHA no .env (ver .env.nuvem.exemplo)}"
+      GF_SERVER_ROOT_URL: https://${DOMINIO}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+
+  # ---------- Logs (profile "logs"): se ligados, também só dentro da VM ----------
+  elasticsearch:
+    ports: !reset []
+  kibana:
+    ports: !override
+      - "127.0.0.1:5601:5601"
+
+volumes:
+  caddy_data:
+  caddy_config:

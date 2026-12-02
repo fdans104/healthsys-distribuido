@@ -85,6 +85,39 @@ class TriagemServiceTest {
     }
 
     @Test
+    void semModalidadeATriagemEPresencial() {
+        TriagemResponse resp = service.abrir(new AberturaRequest(1, "Febre"), RECEPCAO, TOKEN);
+
+        assertThat(resp.modalidade()).isEqualTo(ModalidadeTriagem.PRESENCIAL);
+    }
+
+    @Test
+    void teletriagemFicaRemotaEOEventoAvisaAModalidade() {
+        TriagemResponse resp = service.abrir(new AberturaRequest(1, "Febre há 2 dias", ModalidadeTriagem.REMOTA),
+                ENFERMEIRO, TOKEN);
+
+        assertThat(resp.modalidade()).isEqualTo(ModalidadeTriagem.REMOTA);
+        assertThat(resp.status()).isEqualTo(StatusTriagem.PENDENTE);
+        verify(eventos).registrar(eq("TRIAGEM_ABERTA"), eq(1), eq("Maria Silva"), eq(ENFERMEIRO),
+                org.mockito.ArgumentMatchers.argThat(dados -> "REMOTA".equals(dados.get("modalidade"))));
+    }
+
+    @Test
+    void teletriagemPodeSerClassificadaSemSinaisVitais() {
+        Triagem t = new Triagem(1, "Maria Silva", "Febre", ModalidadeTriagem.REMOTA, RECEPCAO,
+                LocalDateTime.of(2026, 11, 16, 8, 0));
+        ReflectionTestUtils.setField(t, "id", 10);
+        ReflectionTestUtils.setField(t, "versao", 0L);
+        naBase(t);
+
+        TriagemResponse resp = service.avaliar(10, new AvaliacaoRequest("Febre e tosse relatadas por vídeo",
+                null, null, null, null, ClassificacaoRisco.BAIXO, 0L), ENFERMEIRO);
+
+        assertThat(resp.classificacaoRisco()).isEqualTo(ClassificacaoRisco.BAIXO);
+        assertThat(resp.temperatura()).isNull();
+    }
+
+    @Test
     void naoAbreSegundaTriagemParaQuemJaEstaNaFila() {
         when(repository.existsByUnidadeIdAndPacienteIdAndStatusIn(eq(1), eq(1), anyCollection())).thenReturn(true);
 

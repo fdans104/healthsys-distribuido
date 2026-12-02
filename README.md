@@ -76,7 +76,7 @@ flowchart LR
 2. **Toda chamada** leva o token. O gateway barra quem não tem token válido, e **cada serviço confere o token de novo, localmente**: se o `auth-service` cair, quem já está logado continua trabalhando.
 3. **Comunicação síncrona (REST):** prontuário, triagem e monitoramento perguntam ao `patient-service` se o paciente existe, repassando o token.
 4. **Comunicação assíncrona (Kafka):** cada mudança importante vira um **evento**. O `notification-service` consome os eventos e avisa quem precisa agir, em tempo real.
-5. **Comunicação interna por gRPC (RNF04):** para conferir quem vai receber uma mensagem, o `notification-service` chama o `auth-service` por gRPC (contrato em `src/main/proto/profissionais.proto`), repassando o token do usuário no metadado `authorization`. Tem prazo de 2 s e circuit breaker.
+5. **Comunicação interna por gRPC (RNF04):** para conferir quem vai receber uma mensagem, o `notification-service` chama o `auth-service` por gRPC (contrato em `src/main/proto/profissionais.proto`), repassando o token do usuário no metadado `authorization`. Tem prazo de 5 s e circuit breaker.
 6. **Tempo real por WebSocket (RNF06):** cada tela abre **uma** conexão WebSocket (`/api/v1/notificacoes/ws`) por onde chegam notificações e mensagens, sem atualizar a página. Se o WebSocket for bloqueado, a tela usa Server-Sent Events como plano B.
 7. **IoT (MQTT):** os monitores dos leitos publicam os sinais vitais a cada 3 segundos; o `monitoring-service` mostra ao vivo e gera alertas.
 8. **Banco por serviço (RNF09):** nenhum serviço lê o banco do outro.
@@ -250,7 +250,7 @@ Todos os eventos têm o mesmo formato:
 | Reconexão automática | Monitoramento e simulador | Broker MQTT fora: tentam de novo a cada poucos segundos. |
 | Tela em tempo real com plano B | Site | Canal WebSocket caiu: reconecta sozinho; se o WebSocket for bloqueado, usa SSE; enquanto isso, confere a lista a cada 30 s. |
 | Operação offline | Site | Sem conexão: registros vão para a fila local e são sincronizados quando a conexão volta (RF22). |
-| Prazo + circuit breaker no gRPC | Notificações → auth | 2 s por chamada; com 50% de falhas o circuito abre por 10 s e a resposta é 503 na hora. |
+| Prazo + circuit breaker no gRPC | Notificações → auth | 5 s por chamada; com 50% de falhas o circuito abre por 10 s e a resposta é 503 na hora. |
 | Validação local do JWT | Todos os serviços | Login fora: quem já está logado continua trabalhando. |
 
 Os testes estão em [`testes-falhas/`](testes-falhas/LEIA-ME.md): um script derruba cada peça e confere o comportamento (cenários A a G), e há testes automáticos de resiliência em cada serviço.
@@ -596,7 +596,7 @@ Aba **Mensagens**: médicos e enfermeiros da mesma unidade conversam sobre os pa
 
 - **RN42:** recepção e administrador recebem `403`.
 - **RN43:** antes de gravar, o serviço pergunta ao `auth-service` **por gRPC** se o destinatário é um médico ou enfermeiro **ativo da mesma unidade** (`404` se não for). O nome e o perfil gravados vêm do token (quem envia) e do `auth-service` (quem recebe), nunca do corpo da requisição.
-- `auth-service` fora do ar: `503` na hora (prazo de 2 s e circuit breaker `authGrpc`, visível no Grafana).
+- `auth-service` fora do ar: `503` na hora (prazo de 5 s e circuit breaker `authGrpc`, visível no Grafana).
 
 ### 📴 Operação offline e sincronização (RF22, RNF25, RN52 a RN54)
 

@@ -1,78 +1,67 @@
+# Arquitetura do HealthSys Distribuído
+
+Visão geral dos serviços e de como eles conversam. As decisões e os motivos estão em [`docs/Arquitetura.pdf`](../Arquitetura.pdf).
+
 ```mermaid
 flowchart TB
-    %% Atores
-    User([Usuário / Profissional de Saúde])
-    
-    %% Camada de Apresentação
-    subgraph Frontend [Camada de Apresentação]
-        WebApp[Aplicação Web\nReact / Angular]
-        MobileApp[Aplicação Mobile\nFlutter - Opcional]
+    Browser([Navegador]) -->|":3000"| Nginx[frontend<br/>nginx + React<br/>offline: service worker]
+    Nginx -->|"REST /api/**"| GW[api-gateway :8080<br/>rotas · JWT · circuit breaker]
+
+    subgraph Servicos [Microsserviços: cada um com o seu banco]
+        Auth[auth-service :8081<br/>gRPC :9091]
+        Pat[patient-service :8082]
+        Rec[record-service :8083]
+        Tri[triage-service :8084]
+        Not[notification-service :8085]
+        Mon[monitoring-service :8086]
     end
 
-    %% Camada de Borda / Entrada
-    subgraph Edge [Camada de Borda / Entrada]
-        APIGateway[API Gateway\nSpring Cloud Gateway]
-        ServiceDiscovery[Service Discovery\nSpring Cloud Kubernetes]
-    end
+    GW --> Auth & Pat & Rec & Tri & Not & Mon
 
-    %% Camada de Serviços
-    subgraph Core [Microsserviços de Negócio]
-        AuthSvc[Serviço de Usuários\nAutenticação JWT]
-        PatSvc[Serviço de Pacientes\nGestão Cadastral]
-        RecSvc[Serviço de Prontuário\nRegistros Clínicos]
-        TriSvc[Serviço de Triagem\nClassificação de Risco]
-        NotifSvc[Serviço de Notificações\nWebSockets / Alertas]
-    end
+    %% Chamadas síncronas internas
+    Rec -.->|"REST + retry + circuit breaker"| Pat
+    Tri -.->|"REST + retry + circuit breaker"| Pat
+    Mon -.->|"REST + retry + circuit breaker"| Pat
+    Tri -.->|"REST: confere o médico"| Auth
+    Not -.->|"gRPC: confere o destinatário"| Auth
 
-    %% Camada de Dados
-    subgraph Data [Persistência Poliglota & Cache]
-        PG_Pat[(PostgreSQL\nDB Pacientes)]
-        PG_Auth[(PostgreSQL\nDB Usuários)]
-        PG_Tri[(PostgreSQL\nDB Triagens)]
-        Mongo_Rec[(MongoDB\nDB Prontuários)]
-        Redis[(Redis\nCache Distribuído)]
-    end
+    %% Eventos (caixa de saída -> Kafka)
+    K{{Kafka<br/>3 partições, chave = id do paciente}}
+    Pat ==>|"paciente.eventos"| K
+    Tri ==>|"triagem.eventos"| K
+    Rec ==>|"prontuario.eventos"| K
+    Mon ==>|"monitoramento.eventos"| K
+    K ==>|"todos os tópicos"| Not
+    K ==>|"paciente.eventos (cópia do nome)"| Tri
+    K ==>|"paciente.eventos (cópia do nome)"| Mon
 
-    %% Camada de Eventos
-    subgraph Messaging [Mensageria Assíncrona]
-        Kafka{{Apache Kafka\nMessage Broker}}
-    end
+    %% Tempo real
+    Not -.->|"WebSocket (SSE como plano B)"| Browser
+
+    %% IoT
+    IoT[Monitores dos leitos<br/>simulador IoT] -->|MQTT| MQ{{Mosquitto}}
+    MQ --> Mon
+
+    %% Bancos
+    Auth --> PGA[(PostgreSQL<br/>auth)]
+    Pat --> PGP[(PostgreSQL<br/>pacientes)]
+    Pat --> RD[(Redis<br/>cache)]
+    Rec --> MG[(MongoDB<br/>prontuários)]
+    Tri --> PGT[(PostgreSQL<br/>triagem)]
+    Not --> MGN[(MongoDB<br/>notificações)]
+    Mon --> PGM[(PostgreSQL<br/>monitoramento)]
 
     %% Observabilidade
-    subgraph Observability [Observabilidade & Confiabilidade]
-        Prometheus[Prometheus\nColeta de Métricas]
-        Grafana[Grafana\nDashboards Visuais]
-        ELK[ELK Stack\nCentralização de Logs]
-    end
-
-    %% Relacionamentos e Fluxos
-    User -->|HTTP/REST| WebApp
-    User -->|HTTP/REST| MobileApp
-    
-    WebApp -->|REST API| APIGateway
-    MobileApp -->|REST API| APIGateway
-    
-    APIGateway -->|1. Validação JWT| AuthSvc
-    
-    APIGateway -->|2. Roteamento Inteligente| PatSvc
-    APIGateway -->|2. Roteamento Inteligente| RecSvc
-    APIGateway -->|2. Roteamento Inteligente| TriSvc
-    
-    PatSvc -->|Salva/Lê Estruturado| PG_Pat
-    AuthSvc -->|Salva/Lê Estruturado| PG_Auth
-    TriSvc -->|Salva/Lê Estruturado| PG_Tri
-    RecSvc -->|Salva/Lê Documentos JSON| Mongo_Rec
-    
-    TriSvc -.->|Armazena status temporário| Redis
-    PatSvc -.->|Cache de Consultas Frequentes| Redis
-    
-    TriSvc -- Publica Evento\n(Nova Triagem Gerada) --> Kafka
-    Kafka -- Consome Evento --> NotifSvc
-    
-    NotifSvc -- Envia via WebSocket --> WebApp
-    
-    %% Ligações de Observabilidade
-    Core -.->|Expõe Métricas /actuator| Prometheus
-    Prometheus -.-> Grafana
-    Core -.->|Stream de Logs| ELK
+    Servicos -.->|"/actuator/prometheus"| Prom[Prometheus] --> Graf[Grafana]
+    Servicos -.->|"stdout -> Filebeat -> Logstash"| ES[(Elasticsearch)] --> Kib[Kibana]
 ```
+
+## Resumo
+
+| Tipo de comunicação | Onde |
+| :--- | :--- |
+| REST (síncrono) | Navegador → gateway → serviços; record, triage e monitoring → patient; triage → auth |
+| gRPC (síncrono) | notification → auth |
+| Kafka (assíncrono) | patient, triage, record e monitoring publicam; notification, triage e monitoring consomem |
+| WebSocket / SSE | notification → navegador |
+| MQTT | monitores → Mosquitto → monitoring |

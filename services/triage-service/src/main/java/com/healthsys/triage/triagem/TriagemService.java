@@ -13,7 +13,10 @@ import com.healthsys.triage.triagem.dto.StatusRequest;
 import com.healthsys.triage.triagem.dto.TriagemResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -81,22 +84,37 @@ public class TriagemService {
     }
 
     /**
+     * Transação feita à mão onde há chamada a outro serviço: a chamada fica FORA da transação.
+     * Nos testes (sem Spring) não há gerenciador, e o código roda sem transação.
+     */
+    private TransactionOperations transacao = TransactionOperations.withoutTransaction();
+
+    @Autowired
+    void usarGerenciadorDeTransacoes(PlatformTransactionManager gerenciador) {
+        this.transacao = new TransactionTemplate(gerenciador);
+    }
+
+    /**
      * RF14: o paciente entra na fila, com status PENDENTE (RN36).
      * Na teletriagem (modalidade REMOTA) ele não está na unidade: a enfermagem o avalia por telefone ou vídeo.
      */
-    @Transactional
     public TriagemResponse abrir(AberturaRequest req, Profissional quem, String authorization) {
+        // Fora da transação: enquanto espera o patient-service (com novas tentativas), não segura conexão do banco.
         PacienteResumo paciente = pacientes.buscar(req.pacienteId(), authorization);
-        if (repository.existsByUnidadeIdAndPacienteIdAndStatusIn(quem.unidadeId(), req.pacienteId(), EM_ANDAMENTO)) {
-            throw new RegraNegocioException("Este paciente já tem uma triagem em andamento.");
-        }
-        Triagem triagem = repository.save(
-                new Triagem(paciente.id(), paciente.nome(), req.queixaPrincipal().trim(), req.modalidadeOuPadrao(),
-                        quem, agora()));
-        Map<String, Object> dados = dadosDo(triagem);
-        dados.put("queixaPrincipal", triagem.getQueixaPrincipal());
-        eventos.registrar("TRIAGEM_ABERTA", triagem.getPacienteId(), triagem.getPacienteNome(), quem, dados);
-        return TriagemResponse.de(triagem);
+        return transacao.execute(status -> {
+            // Conferência com mensagem clara. A garantia de verdade é o índice único do banco (migração V7):
+            // dois pedidos ao mesmo tempo passam juntos por aqui, mas só um consegue gravar.
+            if (repository.existsByUnidadeIdAndPacienteIdAndStatusIn(quem.unidadeId(), req.pacienteId(), EM_ANDAMENTO)) {
+                throw new RegraNegocioException("Este paciente já tem uma triagem em andamento.");
+            }
+            Triagem triagem = repository.save(
+                    new Triagem(paciente.id(), paciente.nome(), req.queixaPrincipal().trim(), req.modalidadeOuPadrao(),
+                            quem, agora()));
+            Map<String, Object> dados = dadosDo(triagem);
+            dados.put("queixaPrincipal", triagem.getQueixaPrincipal());
+            eventos.registrar("TRIAGEM_ABERTA", triagem.getPacienteId(), triagem.getPacienteNome(), quem, dados);
+            return TriagemResponse.de(triagem);
+        });
     }
 
     /** RF16: consulta por status e/ou paciente, na ordem da fila da unidade. */

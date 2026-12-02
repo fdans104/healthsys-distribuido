@@ -1,0 +1,25 @@
+# Porta de entrada do HealthSys na nuvem (usado pelo docker-compose.nuvem.yml).
+# O Caddy pede e renova sozinho o certificado HTTPS do Let's Encrypt para o domínio do .env.
+# HTTPS é obrigatório aqui: sem ele o navegador não liga o modo offline (service worker).
+
+{$DOMINIO} {
+	encode gzip
+
+	# Painel de métricas (Grafana configurado para responder em /grafana).
+	handle /grafana* {
+		reverse_proxy grafana:3000
+	}
+
+	# Todo o resto vai para o nginx do frontend, que entrega o site e repassa /api ao gateway
+	# (inclusive o WebSocket e o SSE das notificações).
+	handle {
+		reverse_proxy frontend:80
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
